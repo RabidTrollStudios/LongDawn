@@ -4,6 +4,7 @@
 import { WEEKS_PER_YEAR } from './clock';
 import { CAP_MAX } from './automation';
 import { demandIndex } from './labour';
+import { HOME_COST } from './needs';
 import { BAND_COUNT, cohortIndex, perMille, type RegionState } from './people';
 import type { Policy } from './policy';
 import { REGIONS } from './regions';
@@ -11,8 +12,6 @@ import { SECTOR_COUNT, SECTORS } from './sectors';
 
 // Value a worker adds for each unit of a typical wage in their sector, per mille.
 const VALUE_PER_WAGE = 1500;
-// Public services (schools, roads, police, courts) per person.
-export const SERVICE_COST = 120;
 // Yearly rates, per mille: interest on public debt, the fund's return, wealth spent down.
 const DEBT_INTEREST = 30;
 const FUND_RETURN = 40;
@@ -155,6 +154,21 @@ function yearly(amount: number, rate: number): number {
   return Math.floor((amount * rate) / 1000 / WEEKS_PER_YEAR);
 }
 
+// This week's taxes and spending, without paying anything yet. toFund is what goes to the national fund untaxed.
+export function budget(regions: readonly RegionState[], e: Economy, policy: Policy, f: Flows, toFund: number): void {
+  e.revenue = perMille(f.labourIncome, policy.incomeTax) + perMille(f.capitalIncome - toFund, policy.capitalTax);
+  let provision = 0;
+  for (const r of regions) provision += r.needs.publicCost;
+  const building = Math.floor((f.population * HOME_COST * policy.housingBuild) / 1000 / WEEKS_PER_YEAR);
+  e.spending =
+    f.retired * policy.pension +
+    f.jobless * policy.benefit +
+    f.population * policy.policing +
+    provision +
+    building +
+    yearly(e.debt, DEBT_INTEREST);
+}
+
 // One week of the economy: production, taxes, spending, the fund and wealth.
 export function runEconomy(regions: readonly RegionState[], e: Economy, policy: Policy): Flows {
   const f = measure(regions, e);
@@ -169,9 +183,7 @@ export function runEconomy(regions: readonly RegionState[], e: Economy, policy: 
   e.paid = owed > 0 && e.fund >= owed ? policy.dividend : 0;
   e.fund -= e.paid * f.adults;
 
-  e.revenue = perMille(f.labourIncome, policy.incomeTax) + perMille(f.capitalIncome - toFund, policy.capitalTax);
-  e.spending =
-    f.retired * policy.pension + f.jobless * policy.benefit + f.population * SERVICE_COST + yearly(e.debt, DEBT_INTEREST);
+  budget(regions, e, policy, f, toFund);
   e.debt = Math.max(0, e.debt + e.spending - e.revenue);
 
   const ownersKeep = f.capitalIncome - toFund - perMille(f.capitalIncome - toFund, policy.capitalTax);

@@ -12,6 +12,9 @@ export interface Sample {
   trust: number;
   priceLevel: number;
   debtRatio: number;
+  housing: number;
+  afford: number;
+  safety: number;
 }
 
 export type History = Sample[];

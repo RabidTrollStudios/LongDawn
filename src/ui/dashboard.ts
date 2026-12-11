@@ -1,5 +1,6 @@
 // The dashboard column: the map overlay choice, then tabs for the nation, the economy, trends and the chosen region.
 import { debtRatio, labourShare, ownerShare } from '../sim/economy';
+import { freeShare, NEED_COUNT, NEEDS, SAFETY, security, type NeedsState } from '../sim/needs';
 import { BANDS } from '../sim/people';
 import { REGIONS } from '../sim/regions';
 import { SECTORS } from '../sim/sectors';
@@ -63,8 +64,52 @@ function sectorTable(world: World, region?: number): string {
   return `<table class="sectors" data-testid="sector-table"><thead><tr><th>Sector</th><th>Workers</th><th>Jobless</th><th>Auto</th><th>Wage</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
+// Population-weighted needs across regions, for the nation view.
+function nationNeeds(world: World): NeedsState {
+  const first = world.regions[0].needs;
+  const sum = { ...first, price: first.price.map(() => 0), capacity: first.capacity.map(() => 0), afford: 0, safety: 0 };
+  let people = 0;
+  for (const r of world.regions) {
+    const p = regionTotals(r).population;
+    people += p;
+    for (let n = 0; n < NEED_COUNT; n++) {
+      sum.price[n] += r.needs.price[n] * p;
+      sum.capacity[n] += r.needs.capacity[n] * p;
+    }
+    sum.afford += r.needs.afford * p;
+    sum.safety += r.needs.safety * p;
+  }
+  return {
+    ...sum,
+    price: sum.price.map((v) => Math.floor(v / people)),
+    capacity: sum.capacity.map((v) => Math.floor(v / people)),
+    afford: Math.floor(sum.afford / people),
+    safety: Math.floor(sum.safety / people),
+  };
+}
+
+function needsTable(world: World, needs: NeedsState, id: string): string {
+  const rows = NEEDS.map((def, n) => {
+    const safety = n === SAFETY;
+    const cells = safety
+      ? '<td>-</td><td>-</td><td>-</td>'
+      : `<td>${fmtPct(needs.capacity[n])}</td><td>${fmtIndex(needs.price[n])}</td><td>${fmtPct(freeShare(world.policy, n))}</td>`;
+    return `<tr title="${escapeHtml(def.blurb)}"><td>${def.name}</td>${cells}<td>${fmtPct(security(needs, world.policy, n))}</td></tr>`;
+  }).join('');
+  return `<table class="sectors" data-testid="${id}"><thead><tr><th>Need</th><th title="Supply against what is needed">Supply</th><th title="Price; 100 at the start">Price</th><th title="Share the state provides free">Free</th><th title="Share people can count on">Secure</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
+function livingRows(t: Totals, prefix: string): string {
+  return [
+    row('Cost of a decent week', fmtWage(t.cost), `${prefix}-cost`, 'For one adult, after anything the state provides free.'),
+    row('Needs incomes cover', fmtPct(t.afford), `${prefix}-afford`, 'On average, how much of that cost people can pay from their income.'),
+  ].join('');
+}
+
 function nationTab(world: World): string {
-  return `<section data-testid="nation-panel"><h2>The nation</h2>${totalsBlock(nationTotals(world), 'nation')}
+  const t = nationTotals(world);
+  return `<section data-testid="nation-panel"><h2>The nation</h2>${totalsBlock(t, 'nation')}
+    <h3>Needs</h3>${livingRows(t, 'nation')}${needsTable(world, nationNeeds(world), 'needs-table')}
     <h3>Work</h3>${sectorTable(world)}</section>`;
 }
 
@@ -102,6 +147,7 @@ function regionTab(world: World, region: number): string {
     <div class="kind">${escapeHtml(def.kind)}</div>
     <p class="problem">${escapeHtml(def.problem)}</p>
     ${totalsBlock(regionTotals(world.regions[region]), 'region')}
+    <h3>Needs</h3>${livingRows(regionTotals(world.regions[region]), 'region')}${needsTable(world, world.regions[region].needs, 'region-needs-table')}
     <h3>Ages</h3>${ageBar(world, region)}
     <h3>Work</h3>${sectorTable(world, region)}
   </section>`;

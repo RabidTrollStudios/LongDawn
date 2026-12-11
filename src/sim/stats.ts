@@ -1,4 +1,5 @@
 // Totals and averages for a region or the whole nation, read by the dashboard and the map.
+import { HOUSING } from './needs';
 import { BAND_COUNT, cohortIndex, populationOf, type RegionState } from './people';
 import { SECTOR_COUNT } from './sectors';
 import type { World } from './world';
@@ -18,6 +19,12 @@ export interface Totals {
   trust: number;
   // Share of the original work now done by machines, per mille.
   automation: number;
+  // Housing price against the start, share of needs income covers, and safety, all per mille;
+  // and the weekly cost of a decent life for one adult.
+  housing: number;
+  afford: number;
+  safety: number;
+  cost: number;
 }
 
 export interface SectorTotals {
@@ -38,10 +45,15 @@ interface Sums {
   trust: number;
   jobs: number;
   automated: number;
+  people: number;
+  housing: number;
+  afford: number;
+  safety: number;
+  cost: number;
 }
 
 function emptySums(): Sums {
-  return { children: 0, retired: 0, workforce: 0, employed: 0, pay: 0, mood: 0, trust: 0, jobs: 0, automated: 0 };
+  return { children: 0, retired: 0, workforce: 0, employed: 0, pay: 0, mood: 0, trust: 0, jobs: 0, automated: 0, people: 0, housing: 0, afford: 0, safety: 0, cost: 0 };
 }
 
 function addRegion(sums: Sums, r: RegionState): void {
@@ -56,6 +68,12 @@ function addRegion(sums: Sums, r: RegionState): void {
     sums.mood += c.mood * c.people;
     sums.trust += c.trust * c.people;
   }
+  const people = populationOf(r);
+  sums.people += people;
+  sums.housing += r.needs.price[HOUSING] * people;
+  sums.afford += r.needs.afford * people;
+  sums.safety += r.needs.safety * people;
+  sums.cost += r.needs.cost * people;
   r.baseJobs.forEach((j, s) => {
     sums.jobs += j;
     sums.automated += j * r.adoption[s];
@@ -75,6 +93,10 @@ function finish(s: Sums): Totals {
     mood: adults > 0 ? Math.floor(s.mood / adults) : 0,
     trust: adults > 0 ? Math.floor(s.trust / adults) : 0,
     automation: s.jobs > 0 ? Math.floor(s.automated / s.jobs) : 0,
+    housing: s.people > 0 ? Math.floor(s.housing / s.people) : 0,
+    afford: s.people > 0 ? Math.floor(s.afford / s.people) : 0,
+    safety: s.people > 0 ? Math.floor(s.safety / s.people) : 0,
+    cost: s.people > 0 ? Math.floor(s.cost / s.people) : 0,
   };
 }
 

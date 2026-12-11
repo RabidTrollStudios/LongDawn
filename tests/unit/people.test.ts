@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WEEKS_PER_YEAR } from '../../src/sim/clock';
-import { approach, cohortTarget, costOfLiving, FAIR_SHARE, incomeMood, INSECURITY, JOBLESS_PENALTY, joblessMood, trustTarget, type Living } from '../../src/sim/mood';
+import { approach, cohortTarget, FAIR_SHARE, incomeMood, INSECURITY, JOBLESS_PENALTY, joblessMood, trustTarget, type Living } from '../../src/sim/mood';
 import { ageOneYear, BAND_COUNT, cohortIndex, createRegion, populationOf, split } from '../../src/sim/people';
 import { REGIONS } from '../../src/sim/regions';
 import { makeRng } from '../../src/sim/rng';
@@ -110,10 +110,10 @@ describe('mood', () => {
     expect(incomeMood(0, 900)).toBe(200);
   });
 
-  const bare: Living = { priceLevel: 1000, incomeTax: 0, benefit: 0, pension: 0, dividend: 0, ownerShare: FAIR_SHARE };
+  const bare: Living = { incomeTax: 0, benefit: 0, pension: 0, dividend: 0, ownerShare: FAIR_SHARE };
 
   it('weighs the jobless into a cohort target', () => {
-    const cost = costOfLiving(REGIONS[0]);
+    const cost = 800;
     const full = cohortTarget({ people: 100, employed: 100, wage: cost, mood: 0, trust: 0 }, cost, bare);
     const half = cohortTarget({ people: 100, employed: 50, wage: cost, mood: 0, trust: 0 }, cost, bare);
     expect(full).toBe(500);
@@ -138,8 +138,9 @@ describe('mood', () => {
     expect(trustTarget(500, { ...bare, ownerShare: FAIR_SHARE + 200 })).toBe(400);
   });
 
-  it('lowers the cost of living as prices fall', () => {
-    expect(costOfLiving(REGIONS[0], 500)).toBe(Math.floor(costOfLiving(REGIONS[0]) / 2));
+  it('takes shortages off the target', () => {
+    const c = { people: 10, employed: 10, wage: 1000, mood: 0, trust: 0 };
+    expect(cohortTarget(c, 1000, bare, 0, 120)).toBe(380);
   });
 
   it('approaches its target without overshooting', () => {

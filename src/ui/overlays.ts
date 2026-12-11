@@ -2,7 +2,7 @@
 // Overlays with a range keep a fixed scale, so small differences look small; the rest stretch
 // across the regions shown.
 import type { Totals } from '../sim/stats';
-import { fmtPct, fmtPeople, fmtScore, fmtWage } from './format';
+import { fmtIndex, fmtPct, fmtPeople, fmtScore, fmtWage } from './format';
 
 export interface Overlay {
   id: string;
@@ -18,6 +18,9 @@ export const OVERLAYS: readonly Overlay[] = [
   { id: 'trust', name: 'Trust', better: 'high', range: [200, 700], value: (t) => t.trust, format: fmtScore },
   { id: 'jobless', name: 'Jobless', better: 'low', range: [0, 150], value: (t) => t.unemployment, format: fmtPct },
   { id: 'wage', name: 'Wages', better: 'high', value: (t) => t.wage, format: fmtWage },
+  { id: 'housing', name: 'Rents', better: 'low', range: [800, 2000], value: (t) => t.housing, format: fmtIndex },
+  { id: 'afford', name: 'Getting by', better: 'high', range: [600, 1000], value: (t) => t.afford, format: fmtPct },
+  { id: 'safety', name: 'Safety', better: 'high', range: [400, 950], value: (t) => t.safety, format: fmtPct },
   { id: 'automation', name: 'Automation', better: 'none', range: [0, 600], value: (t) => t.automation, format: fmtPct },
   { id: 'population', name: 'People', better: 'none', value: (t) => t.population, format: fmtPeople },
 ];

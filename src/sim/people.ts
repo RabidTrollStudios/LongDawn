@@ -1,5 +1,6 @@
 // The population, held as groups: one cohort per region, sector and working-age band, plus
 // each region's children and retirees. All counts are whole people; all rates are per mille.
+import { createNeeds, type NeedsState } from './needs';
 import { nextInt, type Rng } from './rng';
 import type { RegionDef } from './regions';
 import { SECTOR_COUNT, SECTORS } from './sectors';
@@ -32,6 +33,7 @@ export interface RegionState {
   // Per sector: the jobs there were at the start, and the share of that work automated (per mille).
   baseJobs: number[];
   adoption: number[];
+  needs: NeedsState;
 }
 
 export function cohortIndex(sector: number, band: number): number {
@@ -84,7 +86,7 @@ export function createRegion(def: RegionDef, rng: Rng): RegionState {
     for (let b = 0; b < BAND_COUNT; b++) jobs += cohorts[cohortIndex(s, b)].employed;
     baseJobs.push(jobs);
   }
-  return {
+  const region: RegionState = {
     children: ages[0],
     retired: ages[4],
     retiredMood: 500,
@@ -92,7 +94,10 @@ export function createRegion(def: RegionDef, rng: Rng): RegionState {
     cohorts,
     baseJobs,
     adoption: baseJobs.map(() => 0),
+    needs: undefined as unknown as NeedsState,
   };
+  region.needs = createNeeds(region);
+  return region;
 }
 
 export function workingAge(region: RegionState): number {

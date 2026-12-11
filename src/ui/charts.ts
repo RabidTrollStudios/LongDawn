@@ -20,6 +20,9 @@ export const TRENDS: readonly Trend[] = [
   { id: 'labour', name: "Workers' share of output", colour: '#9bd1a5', lo: 0, hi: 1000, value: (s) => s.labourShare, format: fmtPct },
   { id: 'owners', name: 'Wealth held by owners', colour: '#c9a0dc', lo: 0, hi: 1000, value: (s) => s.ownerShare, format: fmtPct },
   { id: 'prices', name: 'Prices (start = 100)', colour: '#e8c46a', lo: 400, hi: 1200, value: (s) => s.priceLevel, format: fmtIndex },
+  { id: 'housing', name: 'Rents (start = 100)', colour: '#e39b5b', lo: 500, hi: 2500, value: (s) => s.housing, format: fmtIndex },
+  { id: 'afford', name: 'Needs incomes cover', colour: '#b5d99c', lo: 0, hi: 1000, value: (s) => s.afford, format: fmtPct },
+  { id: 'safety', name: 'Safety', colour: '#a8b8d0', lo: 0, hi: 1000, value: (s) => s.safety, format: fmtPct },
   { id: 'mood', name: 'Mood', colour: '#f2a65a', lo: 0, hi: 1000, value: (s) => s.mood, format: fmtScore },
   { id: 'trust', name: 'Trust', colour: '#7fb3d5', lo: 0, hi: 1000, value: (s) => s.trust, format: fmtScore },
 ];
