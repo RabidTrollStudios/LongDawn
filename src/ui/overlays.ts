@@ -18,6 +18,7 @@ export const OVERLAYS: readonly Overlay[] = [
   { id: 'trust', name: 'Trust', better: 'high', range: [200, 700], value: (t) => t.trust, format: fmtScore },
   { id: 'jobless', name: 'Jobless', better: 'low', range: [0, 150], value: (t) => t.unemployment, format: fmtPct },
   { id: 'wage', name: 'Wages', better: 'high', value: (t) => t.wage, format: fmtWage },
+  { id: 'automation', name: 'Automation', better: 'none', range: [0, 600], value: (t) => t.automation, format: fmtPct },
   { id: 'population', name: 'People', better: 'none', value: (t) => t.population, format: fmtPeople },
 ];
 

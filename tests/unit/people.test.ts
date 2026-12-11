@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WEEKS_PER_YEAR } from '../../src/sim/clock';
-import { approach, cohortTarget, costOfLiving, incomeMood } from '../../src/sim/mood';
+import { approach, cohortTarget, costOfLiving, FAIR_SHARE, incomeMood, INSECURITY, JOBLESS_PENALTY, joblessMood, trustTarget, type Living } from '../../src/sim/mood';
 import { ageOneYear, BAND_COUNT, cohortIndex, createRegion, populationOf, split } from '../../src/sim/people';
 import { REGIONS } from '../../src/sim/regions';
 import { makeRng } from '../../src/sim/rng';
@@ -110,12 +110,36 @@ describe('mood', () => {
     expect(incomeMood(0, 900)).toBe(200);
   });
 
+  const bare: Living = { priceLevel: 1000, incomeTax: 0, benefit: 0, pension: 0, dividend: 0, ownerShare: FAIR_SHARE };
+
   it('weighs the jobless into a cohort target', () => {
     const cost = costOfLiving(REGIONS[0]);
-    const full = cohortTarget({ people: 100, employed: 100, wage: cost, mood: 0, trust: 0 }, cost);
-    const half = cohortTarget({ people: 100, employed: 50, wage: cost, mood: 0, trust: 0 }, cost);
+    const full = cohortTarget({ people: 100, employed: 100, wage: cost, mood: 0, trust: 0 }, cost, bare);
+    const half = cohortTarget({ people: 100, employed: 50, wage: cost, mood: 0, trust: 0 }, cost, bare);
     expect(full).toBe(500);
-    expect(half).toBe(340);
+    expect(half).toBe(250);
+  });
+
+  it('counts tax, benefits and the dividend in what people take home', () => {
+    const cost = 1000;
+    const taxed = { ...bare, incomeTax: 200 };
+    expect(cohortTarget({ people: 10, employed: 10, wage: 1000, mood: 0, trust: 0 }, cost, taxed)).toBe(440);
+    expect(joblessMood(cost, { ...bare, benefit: 1000 })).toBe(500 - JOBLESS_PENALTY);
+    expect(joblessMood(cost, { ...bare, benefit: 500, dividend: 500 })).toBe(500 - JOBLESS_PENALTY);
+  });
+
+  it('makes workers in automating sectors worry', () => {
+    const c = { people: 10, employed: 10, wage: 1000, mood: 0, trust: 0 };
+    expect(cohortTarget(c, 1000, bare, 500)).toBe(500 - INSECURITY / 2);
+  });
+
+  it('wears trust away as owners gather wealth', () => {
+    expect(trustTarget(500, bare)).toBe(500);
+    expect(trustTarget(500, { ...bare, ownerShare: FAIR_SHARE + 200 })).toBe(400);
+  });
+
+  it('lowers the cost of living as prices fall', () => {
+    expect(costOfLiving(REGIONS[0], 500)).toBe(Math.floor(costOfLiving(REGIONS[0]) / 2));
   });
 
   it('approaches its target without overshooting', () => {

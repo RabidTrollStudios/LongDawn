@@ -1,29 +1,58 @@
 // How people feel (mood) and whether they believe the system works for them (trust), both 0-1000.
-// Mood follows income against the local cost of living, and work; trust follows mood, slowly.
-import { clamp, type Cohort, type RegionState } from './people';
+// Mood follows take-home income against the local cost of living, and having work at all.
+// Trust follows mood slowly, and wears away as wealth gathers in fewer hands.
+import { BAND_COUNT, clamp, type Cohort, type RegionState } from './people';
 import type { RegionDef } from './regions';
 
-// Weekly cost of a decent life at the national average (cost index 1000).
-export const COST_BASE = 900;
-export const JOBLESS_MOOD = 180;
+// Weekly cost of a decent life at the national average (cost index 1000, prices as at the start).
+export const COST_BASE = 760;
+// Being without work hurts beyond the lost income.
+export const JOBLESS_PENALTY = 220;
+// Workers in a sector machines are taking over worry for their jobs: the most it costs, at full adoption.
+export const INSECURITY = 200;
+// Owners' share of wealth at which trust takes no hit, per mille; above it, trust falls by half the excess.
+export const FAIR_SHARE = 330;
 // Mood closes 1/26 of its gap each week (about half a year); trust 1/156 (about three years).
 const MOOD_PACE = 26;
 const TRUST_PACE = 156;
 
-export function costOfLiving(def: RegionDef): number {
-  return Math.floor((COST_BASE * def.costIndex) / 1000);
+// What a week of life costs everyone this week, and what they take home.
+export interface Living {
+  priceLevel: number;
+  incomeTax: number;
+  benefit: number;
+  pension: number;
+  dividend: number;
+  ownerShare: number;
+}
+
+export function costOfLiving(def: RegionDef, priceLevel = 1000): number {
+  return Math.max(1, Math.floor((Math.floor((COST_BASE * def.costIndex) / 1000) * priceLevel) / 1000));
 }
 
 // 500 when income just covers the cost of living; up to 800 when it is double, down to 200 when it is half or less.
 export function incomeMood(income: number, cost: number): number {
   const ratio = Math.floor((income * 1000) / cost);
-  return 500 + clamp(Math.trunc((ratio - 1000) * 3 / 10), -300, 300);
+  return 500 + clamp(Math.trunc(((ratio - 1000) * 3) / 10), -300, 300);
 }
 
-export function cohortTarget(c: Cohort, cost: number): number {
+export function takeHome(wage: number, l: Living): number {
+  return wage - Math.floor((wage * l.incomeTax) / 1000) + l.dividend;
+}
+
+export function joblessMood(cost: number, l: Living): number {
+  return Math.max(0, incomeMood(l.benefit + l.dividend, cost) - JOBLESS_PENALTY);
+}
+
+// adoption is the share of the cohort's sector already automated in its region, per mille.
+export function cohortTarget(c: Cohort, cost: number, l: Living, adoption = 0): number {
   if (c.people <= 0) return c.mood;
-  const working = incomeMood(c.wage, cost);
-  return Math.floor((c.employed * working + (c.people - c.employed) * JOBLESS_MOOD) / c.people);
+  const working = Math.max(0, incomeMood(takeHome(c.wage, l), cost) - Math.floor((adoption * INSECURITY) / 1000));
+  return Math.floor((c.employed * working + (c.people - c.employed) * joblessMood(cost, l)) / c.people);
+}
+
+export function trustTarget(mood: number, l: Living): number {
+  return Math.max(0, mood - Math.floor(Math.max(0, l.ownerShare - FAIR_SHARE) / 2));
 }
 
 // Moves value a share of the way to target, always at least one step, never past it.
@@ -34,19 +63,19 @@ export function approach(value: number, target: number, pace: number): number {
   return value + (stepBy !== 0 ? stepBy : Math.sign(gap));
 }
 
-export function updateMood(region: RegionState, def: RegionDef): void {
-  const cost = costOfLiving(def);
-  for (const c of region.cohorts) {
-    c.mood = approach(c.mood, cohortTarget(c, cost), MOOD_PACE);
-    c.trust = approach(c.trust, c.mood, TRUST_PACE);
-  }
-  region.retiredMood = approach(region.retiredMood, incomeMood(region.pension, cost), MOOD_PACE);
-  region.retiredTrust = approach(region.retiredTrust, region.retiredMood, TRUST_PACE);
+export function updateMood(region: RegionState, def: RegionDef, l: Living): void {
+  const cost = costOfLiving(def, l.priceLevel);
+  region.cohorts.forEach((c, i) => {
+    c.mood = approach(c.mood, cohortTarget(c, cost, l, region.adoption[Math.floor(i / BAND_COUNT)]), MOOD_PACE);
+    c.trust = approach(c.trust, trustTarget(c.mood, l), TRUST_PACE);
+  });
+  region.retiredMood = approach(region.retiredMood, incomeMood(l.pension + l.dividend, cost), MOOD_PACE);
+  region.retiredTrust = approach(region.retiredTrust, trustTarget(region.retiredMood, l), TRUST_PACE);
 }
 
 // Starts every mood at its target, so a new game opens in a settled state rather than drifting.
-export function settleMood(region: RegionState, def: RegionDef): void {
-  const cost = costOfLiving(def);
-  for (const c of region.cohorts) c.mood = cohortTarget(c, cost);
-  region.retiredMood = incomeMood(region.pension, cost);
+export function settleMood(region: RegionState, def: RegionDef, l: Living): void {
+  const cost = costOfLiving(def, l.priceLevel);
+  region.cohorts.forEach((c, i) => (c.mood = cohortTarget(c, cost, l, region.adoption[Math.floor(i / BAND_COUNT)])));
+  region.retiredMood = incomeMood(l.pension + l.dividend, cost);
 }

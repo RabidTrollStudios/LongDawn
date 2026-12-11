@@ -13,8 +13,6 @@ export const BAND_COUNT = BANDS.length;
 export const CHILD_YEARS = 18;
 // Share of retirees who die each year, per mille.
 export const RETIRED_DEATHS = 55;
-// Starting weekly state pension.
-export const PENSION = 600;
 
 export interface Cohort {
   people: number;
@@ -29,9 +27,11 @@ export interface RegionState {
   retired: number;
   retiredMood: number;
   retiredTrust: number;
-  pension: number;
   // Index with cohortIndex(sector, band).
   cohorts: Cohort[];
+  // Per sector: the jobs there were at the start, and the share of that work automated (per mille).
+  baseJobs: number[];
+  adoption: number[];
 }
 
 export function cohortIndex(sector: number, band: number): number {
@@ -78,7 +78,21 @@ export function createRegion(def: RegionDef, rng: Rng): RegionState {
       });
     }
   }
-  return { children: ages[0], retired: ages[4], retiredMood: 500, retiredTrust: trust, pension: PENSION, cohorts };
+  const baseJobs: number[] = [];
+  for (let s = 0; s < SECTOR_COUNT; s++) {
+    let jobs = 0;
+    for (let b = 0; b < BAND_COUNT; b++) jobs += cohorts[cohortIndex(s, b)].employed;
+    baseJobs.push(jobs);
+  }
+  return {
+    children: ages[0],
+    retired: ages[4],
+    retiredMood: 500,
+    retiredTrust: trust,
+    cohorts,
+    baseJobs,
+    adoption: baseJobs.map(() => 0),
+  };
 }
 
 export function workingAge(region: RegionState): number {
@@ -92,7 +106,7 @@ export function populationOf(region: RegionState): number {
 }
 
 // Weighted average of two whole-number values, rounded down.
-function blend(a: number, na: number, b: number, nb: number): number {
+export function blend(a: number, na: number, b: number, nb: number): number {
   return na + nb > 0 ? Math.floor((a * na + b * nb) / (na + nb)) : a;
 }
 

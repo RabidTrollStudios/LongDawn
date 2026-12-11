@@ -3,8 +3,9 @@ import './style.css';
 import { formatDate } from '../sim/clock';
 import { regionIndex, REGIONS } from '../sim/regions';
 import { nationTotals, regionTotals } from '../sim/stats';
+import { POLICY_KEYS, type Policy } from '../sim/policy';
 import { advance, createWorld, hashWorld, isOver, step, type World } from '../sim/world';
-import { renderDashboard } from './dashboard';
+import { renderDashboard, TABS, type Tab } from './dashboard';
 import { drawMap, regionAt, regionScreenPoint } from './map';
 import { overlayById, shades, type Overlay } from './overlays';
 
@@ -15,13 +16,24 @@ const MS_PER_TICK = 4000;
 
 const params = new URLSearchParams(location.search);
 const seed = Number(params.get('seed') ?? 1) >>> 0;
-const world: World = createWorld(seed);
+// Any policy lever can be set from the address for testing, e.g. ?pace=1500&dividend=100.
+const policy: Partial<Policy> = {};
+for (const k of POLICY_KEYS) {
+  const v = params.get(k);
+  if (v !== null && Number.isFinite(Number(v))) policy[k] = Math.floor(Number(v));
+}
+const world: World = createWorld(seed, policy);
 advance(world, Number(params.get('tick') ?? 0));
 let speed: Speed = toSpeed(Number(params.get('speed') ?? 0));
 let overlay: Overlay = overlayById(params.get('overlay'));
 let selected = regionIndex(params.get('select') ?? '');
+let tab: Tab = toTab(params.get('tab') ?? (selected >= 0 ? 'region' : 'nation'));
 let hover = -1;
 let carry = 0;
+
+function toTab(t: string): Tab {
+  return (TABS as readonly string[]).includes(t) ? (t as Tab) : 'nation';
+}
 
 function toSpeed(n: number): Speed {
   return (SPEEDS as readonly number[]).includes(n) ? (n as Speed) : 0;
@@ -44,9 +56,12 @@ window.addEventListener('keydown', (e) => {
 });
 
 dashboard.addEventListener('click', (e) => {
-  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-overlay]');
-  if (!b) return;
-  overlay = overlayById(b.dataset.overlay ?? null);
+  const target = e.target as HTMLElement;
+  const o = target.closest<HTMLButtonElement>('[data-overlay]');
+  const t = target.closest<HTMLButtonElement>('[data-tab]');
+  if (o) overlay = overlayById(o.dataset.overlay ?? null);
+  else if (t) tab = toTab(t.dataset.tab ?? '');
+  else return;
   render();
 });
 
@@ -75,6 +90,8 @@ canvas.addEventListener('click', (e) => {
 
 function select(r: number): void {
   selected = r;
+  if (r >= 0) tab = 'region';
+  else if (tab === 'region') tab = 'nation';
   render();
 }
 
@@ -87,7 +104,9 @@ function setSpeed(s: Speed): void {
 function render(): void {
   dateEl.textContent = formatDate(world.tick);
   for (const b of speedButtons) b.classList.toggle('active', Number(b.dataset.speed) === speed);
-  renderDashboard(dashboard, world, overlay, selected);
+  const scroll = dashboard.scrollTop;
+  renderDashboard(dashboard, world, overlay, selected, tab);
+  dashboard.scrollTop = scroll;
   drawNation();
 }
 
@@ -133,6 +152,9 @@ function frame(now: number): void {
   hash: () => hashWorld(world),
   speed: () => speed,
   overlay: () => overlay.id,
+  tab: () => tab,
+  economy: () => ({ ...world.economy }),
+  policy: () => ({ ...world.policy }),
   selected: () => (selected >= 0 ? REGIONS[selected].id : null),
   nation: () => nationTotals(world),
   region: (id: string) => regionTotals(world.regions[regionIndex(id)]),

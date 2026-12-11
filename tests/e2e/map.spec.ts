@@ -13,10 +13,10 @@ async function clickRegion(page: Page, id: string): Promise<void> {
   await page.mouse.click(p.x, p.y);
 }
 
-test('the nation panel shows the whole country', async ({ page }) => {
+test('the nation tab shows the whole country', async ({ page }) => {
   await page.goto('/?seed=1');
   await expect(page.getByTestId('nation-population')).toHaveText(/M$/);
-  await expect(page.getByTestId('region-panel')).toContainText('Click a region');
+  await expect(page.getByTestId('sector-table').locator('tbody tr')).toHaveCount(10);
 });
 
 test('clicking a region opens its panel, Escape closes it', async ({ page }) => {
@@ -26,7 +26,7 @@ test('clicking a region opens its panel, Escape closes it', async ({ page }) => 
   await expect(page.getByTestId('sector-table').locator('tbody tr')).toHaveCount(10);
   expect(await page.evaluate(() => (window as unknown as Hook).longDawn.selected())).toBe('slate');
   await page.keyboard.press('Escape');
-  await expect(page.getByTestId('region-panel')).toContainText('Click a region');
+  await expect(page.getByTestId('nation-panel')).toBeVisible();
 });
 
 test('clicking the sea clears the selection', async ({ page }) => {
@@ -34,7 +34,7 @@ test('clicking the sea clears the selection', async ({ page }) => {
   await expect(page.getByTestId('region-name')).toHaveText('Corvel');
   const box = (await page.getByTestId('map').boundingBox())!;
   await page.mouse.click(box.x + 8, box.y + 8);
-  await expect(page.getByTestId('region-panel')).toContainText('Click a region');
+  await expect(page.getByTestId('nation-panel')).toBeVisible();
 });
 
 test('the overlay buttons change what the map shows', async ({ page }) => {

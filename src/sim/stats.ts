@@ -16,6 +16,8 @@ export interface Totals {
   // Adult-weighted, 0-1000.
   mood: number;
   trust: number;
+  // Share of the original work now done by machines, per mille.
+  automation: number;
 }
 
 export interface SectorTotals {
@@ -23,6 +25,7 @@ export interface SectorTotals {
   employed: number;
   unemployment: number;
   wage: number;
+  automation: number;
 }
 
 interface Sums {
@@ -33,10 +36,12 @@ interface Sums {
   pay: number;
   mood: number;
   trust: number;
+  jobs: number;
+  automated: number;
 }
 
 function emptySums(): Sums {
-  return { children: 0, retired: 0, workforce: 0, employed: 0, pay: 0, mood: 0, trust: 0 };
+  return { children: 0, retired: 0, workforce: 0, employed: 0, pay: 0, mood: 0, trust: 0, jobs: 0, automated: 0 };
 }
 
 function addRegion(sums: Sums, r: RegionState): void {
@@ -51,6 +56,10 @@ function addRegion(sums: Sums, r: RegionState): void {
     sums.mood += c.mood * c.people;
     sums.trust += c.trust * c.people;
   }
+  r.baseJobs.forEach((j, s) => {
+    sums.jobs += j;
+    sums.automated += j * r.adoption[s];
+  });
 }
 
 function finish(s: Sums): Totals {
@@ -65,6 +74,7 @@ function finish(s: Sums): Totals {
     wage: s.employed > 0 ? Math.floor(s.pay / s.employed) : 0,
     mood: adults > 0 ? Math.floor(s.mood / adults) : 0,
     trust: adults > 0 ? Math.floor(s.trust / adults) : 0,
+    automation: s.jobs > 0 ? Math.floor(s.automated / s.jobs) : 0,
   };
 }
 
@@ -91,8 +101,12 @@ export function sectorTotals(world: World, sector: number, region?: number): Sec
   let workforce = 0;
   let employed = 0;
   let pay = 0;
+  let jobs = 0;
+  let automated = 0;
   const regions = region === undefined ? world.regions : [world.regions[region]];
   for (const r of regions) {
+    jobs += r.baseJobs[sector];
+    automated += r.baseJobs[sector] * r.adoption[sector];
     for (let b = 0; b < BAND_COUNT; b++) {
       const c = r.cohorts[cohortIndex(sector, b)];
       workforce += c.people;
@@ -105,6 +119,7 @@ export function sectorTotals(world: World, sector: number, region?: number): Sec
     employed,
     unemployment: workforce > 0 ? Math.floor(((workforce - employed) * 1000) / workforce) : 0,
     wage: employed > 0 ? Math.floor(pay / employed) : 0,
+    automation: jobs > 0 ? Math.floor(automated / jobs) : 0,
   };
 }
 

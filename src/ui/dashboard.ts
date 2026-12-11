@@ -1,11 +1,17 @@
-// The dashboard column: the nation at a glance, the map overlay choice, and the chosen region.
+// The dashboard column: the map overlay choice, then tabs for the nation, the economy, trends and the chosen region.
+import { debtRatio, labourShare, ownerShare } from '../sim/economy';
 import { BANDS } from '../sim/people';
 import { REGIONS } from '../sim/regions';
 import { SECTORS } from '../sim/sectors';
 import { allSectorTotals, nationTotals, regionTotals, type Totals } from '../sim/stats';
 import type { World } from '../sim/world';
-import { escapeHtml, fmtPct, fmtPeople, fmtScore, fmtWage } from './format';
+import { trendsBlock } from './charts';
+import { escapeHtml, fmtIndex, fmtMoney, fmtPct, fmtPeople, fmtScore, fmtWage } from './format';
 import { OVERLAYS, type Overlay } from './overlays';
+
+export const TABS = ['nation', 'economy', 'trends', 'region'] as const;
+export type Tab = (typeof TABS)[number];
+const TAB_NAMES: Record<Tab, string> = { nation: 'Nation', economy: 'Economy', trends: 'Trends', region: 'Region' };
 
 const AGE_COLOURS = ['#7fb3d5', '#9bd1a5', '#e8c46a', '#e39b5b', '#b48ac9'];
 
@@ -13,8 +19,9 @@ function meter(v: number, id: string): string {
   return `<div class="meter" data-testid="${id}"><span style="width:${Math.round(v / 10)}%"></span></div>`;
 }
 
-function row(label: string, value: string, id: string): string {
-  return `<div class="row"><span>${label}</span><b data-testid="${id}">${value}</b></div>`;
+function row(label: string, value: string, id: string, title = ''): string {
+  const tip = title ? ` title="${escapeHtml(title)}"` : '';
+  return `<div class="row"${tip}><span>${label}</span><b data-testid="${id}">${value}</b></div>`;
 }
 
 function totalsBlock(t: Totals, prefix: string): string {
@@ -23,6 +30,7 @@ function totalsBlock(t: Totals, prefix: string): string {
     row('Working age', fmtPeople(t.workforce), `${prefix}-workforce`),
     row('Jobless', fmtPct(t.unemployment), `${prefix}-jobless`),
     row('Average wage', fmtWage(t.wage), `${prefix}-wage`),
+    row('Work automated', fmtPct(t.automation), `${prefix}-automation`),
     row('Mood', fmtScore(t.mood), `${prefix}-mood`),
     meter(t.mood, `${prefix}-mood-meter`),
     row('Trust', fmtScore(t.trust), `${prefix}-trust`),
@@ -45,14 +53,48 @@ function ageBar(world: World, region: number): string {
   return `<div class="ages" data-testid="age-bar">${segs}</div><ul class="age-key">${key}</ul>`;
 }
 
-function sectorTable(world: World, region: number): string {
+function sectorTable(world: World, region?: number): string {
   const rows = allSectorTotals(world, region)
-    .map((t, s) => `<tr title="${escapeHtml(SECTORS[s].blurb)}"><td>${SECTORS[s].name}</td><td>${fmtPeople(t.workforce)}</td><td>${fmtPct(t.unemployment)}</td><td>${t.wage.toLocaleString('en-US')}</td></tr>`)
+    .map(
+      (t, s) =>
+        `<tr title="${escapeHtml(SECTORS[s].blurb)}"><td>${SECTORS[s].name}</td><td>${fmtPeople(t.workforce)}</td><td>${fmtPct(t.unemployment)}</td><td>${fmtPct(t.automation)}</td><td>${t.wage.toLocaleString('en-US')}</td></tr>`,
+    )
     .join('');
-  return `<table class="sectors" data-testid="sector-table"><thead><tr><th>Sector</th><th>Workers</th><th>Jobless</th><th>Wage/wk</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<table class="sectors" data-testid="sector-table"><thead><tr><th>Sector</th><th>Workers</th><th>Jobless</th><th>Auto</th><th>Wage</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
-function regionPanel(world: World, region: number): string {
+function nationTab(world: World): string {
+  return `<section data-testid="nation-panel"><h2>The nation</h2>${totalsBlock(nationTotals(world), 'nation')}
+    <h3>Work</h3>${sectorTable(world)}</section>`;
+}
+
+function economyTab(world: World): string {
+  const e = world.economy;
+  const balance = e.revenue - e.spending;
+  return `<section data-testid="economy-panel">
+    <h2>Machines</h2>
+    ${row('Machine capability', `${Math.round(e.capability / 10_000)}%`, 'economy-capability', 'What machines can do, against everything people do for work.')}
+    ${row('Work automated', fmtPct(nationTotals(world).automation), 'economy-automation', 'Share of the work there was at the start that machines now do.')}
+    <h3>Production</h3>
+    ${row('Output', `${fmtMoney(e.output)}/wk`, 'economy-output')}
+    ${row("Workers' share", fmtPct(labourShare(e)), 'economy-labour', 'Wages as a share of everything produced. The rest goes to owners.')}
+    ${row('Wealth held by owners', fmtPct(ownerShare(e)), 'economy-owners', 'Owners of firms and machines, against everyone else.')}
+    ${row('Prices', fmtIndex(e.priceLevel), 'economy-prices', 'Cost of everyday goods; 100 at the start.')}
+    <h3>Government</h3>
+    ${row('Revenue', `${fmtMoney(e.revenue)}/wk`, 'economy-revenue')}
+    ${row('Spending', `${fmtMoney(e.spending)}/wk`, 'economy-spending')}
+    ${row(balance >= 0 ? 'Surplus' : 'Deficit', `${fmtMoney(Math.abs(balance))}/wk`, 'economy-balance')}
+    ${row('Debt', `${fmtPct(debtRatio(e))} of a year's output`, 'economy-debt')}
+    ${row('National fund', fmtMoney(e.fund), 'economy-fund')}
+    ${row('Dividend', `${e.paid}/wk per adult`, 'economy-dividend')}
+  </section>`;
+}
+
+function trendsTab(world: World): string {
+  return `<section data-testid="trends-panel"><h2>Over the generation</h2>${trendsBlock(world.history)}</section>`;
+}
+
+function regionTab(world: World, region: number): string {
   if (region < 0) return `<section data-testid="region-panel"><p class="hint">Click a region on the map.</p></section>`;
   const def = REGIONS[region];
   return `<section data-testid="region-panel">
@@ -65,11 +107,16 @@ function regionPanel(world: World, region: number): string {
   </section>`;
 }
 
-export function renderDashboard(el: HTMLElement, world: World, overlay: Overlay, region: number): void {
+export function renderDashboard(el: HTMLElement, world: World, overlay: Overlay, region: number, tab: Tab): void {
   const buttons = OVERLAYS.map(
     (o) => `<button data-overlay="${o.id}" data-testid="overlay-${o.id}" class="${o.id === overlay.id ? 'active' : ''}">${o.name}</button>`,
   ).join('');
-  el.innerHTML = `<section data-testid="nation-panel"><h2>The nation</h2>${totalsBlock(nationTotals(world), 'nation')}</section>
-    <section><h3>Map shows</h3><div class="overlays">${buttons}</div></section>
-    ${regionPanel(world, region)}`;
+  const tabs = TABS.map(
+    (t) => `<button data-tab="${t}" data-testid="tab-${t}" class="${t === tab ? 'active' : ''}">${TAB_NAMES[t]}</button>`,
+  ).join('');
+  const body =
+    tab === 'economy' ? economyTab(world) : tab === 'trends' ? trendsTab(world) : tab === 'region' ? regionTab(world, region) : nationTab(world);
+  el.innerHTML = `<section><h3>Map shows</h3><div class="overlays">${buttons}</div></section>
+    <nav class="tabs">${tabs}</nav>
+    ${body}`;
 }

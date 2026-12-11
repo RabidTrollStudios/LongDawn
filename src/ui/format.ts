@@ -22,3 +22,17 @@ export function fmtScore(v: number): string {
 export function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
+
+// A weekly amount of money, shortened.
+export function fmtMoney(n: number): string {
+  const sign = n < 0 ? '-' : '';
+  const a = Math.abs(n);
+  if (a >= 1e9) return `${sign}${(a / 1e9).toFixed(1)}B`;
+  if (a >= 1e6) return `${sign}${(a / 1e6).toFixed(1)}M`;
+  return `${sign}${Math.round(a).toLocaleString('en-US')}`;
+}
+
+// A per mille index against the start, shown with the start as 100.
+export function fmtIndex(perMille: number): string {
+  return `${Math.round(perMille / 10)}`;
+}
