@@ -689,3 +689,37 @@ aside h3 {
   color: #9fc3ea;
   margin-bottom: 4px;
 }
+
+main {
+  position: relative;
+}
+
+.intro-slot {
+  position: absolute;
+  left: 20px;
+  top: 20px;
+  width: min(380px, 60%);
+}
+
+.intro {
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--dawn);
+  border-radius: 6px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
+  line-height: 1.45;
+}
+
+.intro h3 {
+  margin: 2px 0 6px;
+  color: var(--dawn);
+  font-size: 15px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.intro p {
+  margin: 0 0 10px;
+  font-size: 13px;
+}

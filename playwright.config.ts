@@ -13,6 +13,8 @@ export default defineConfig({
   },
   use: {
     baseURL: 'http://localhost:5167',
+    // Intro cards off unless a test turns them on (intro.spec.ts), so screenshots and timing stay clean.
+    storageState: 'tests/e2e/tips-off.json',
     viewport: { width: 1440, height: 900 },
     deviceScaleFactor: 1,
     trace: 'retain-on-failure',

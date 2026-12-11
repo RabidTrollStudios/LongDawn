@@ -1,0 +1,4 @@
+{
+  "cookies": [],
+  "origins": [{ "origin": "http://localhost:5167", "localStorage": [{ "name": "longDawn.tips", "value": "off" }] }]
+}

@@ -13,6 +13,7 @@ import { lawById } from '../sim/laws';
 import { END_TABS, endingScreen, eventModal, type EndTab } from './lawsView';
 import { perform, restore, type Save } from '../sim/journal';
 import { deleteSave, importText, readSaves, saveTo, savesPanel, SLOTS, type Slot } from './saves';
+import { Intro, introCard, setTips } from './intro';
 import { PLAYER } from '../sim/parties';
 import { renderDashboard, TABS, type Tab } from './dashboard';
 import { weeksToElection } from './politicsView';
@@ -105,6 +106,28 @@ modalEl.addEventListener('click', (e) => {
   }
 });
 
+const introEl = document.querySelector<HTMLElement>('[data-testid="intro-slot"]')!;
+const intro = new Intro(world);
+introEl.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-intro]');
+  if (!b) return;
+  const card = intro.current;
+  if (b.dataset.intro === 'show' && card?.tab) tab = card.tab;
+  if (b.dataset.intro === 'off') setTips(false);
+  intro.dismiss();
+  render();
+});
+
+// Shows the next intro card when one is due; a new card pauses the clock so it can be read.
+function renderIntro(): void {
+  if (intro.check(world)) speed = 0;
+  const html = intro.current ? introCard(intro.current) : '';
+  if (html !== introEl.dataset.html) {
+    introEl.innerHTML = html;
+    introEl.dataset.html = html;
+  }
+}
+
 const savesEl = document.querySelector<HTMLButtonElement>('[data-testid="saves"]')!;
 let savesOpen = false;
 let endTab: EndTab = 'story';
@@ -149,6 +172,7 @@ function load(save: Save): void {
   }
   world = r.world;
   seed = world.seed;
+  intro.reset(world);
   elections = world.politics.elections;
   speed = 0;
   savesOpen = false;
@@ -235,6 +259,8 @@ function render(): void {
   headlineEl.title = world.policy.measure === 1 ? 'The nation measures itself by wellbeing' : 'The nation measures itself by output (start = 100)';
   autoEl.classList.toggle('active', auto);
   renderModal();
+  renderIntro();
+  for (const b of speedButtons) b.classList.toggle('active', Number(b.dataset.speed) === speed);
   statusEl.textContent = `New Dawn · ${seats} seat${seats === 1 ? '' : 's'} · ${pol.government.includes(PLAYER) ? 'In government' : 'Opposition'} · Influence ${pol.influence} · Election in ${weeksToElection(world)}`;
   for (const b of speedButtons) b.classList.toggle('active', Number(b.dataset.speed) === speed);
   const scroll = dashboard.scrollTop;
@@ -311,6 +337,7 @@ function frame(now: number): void {
   speed: () => speed,
   overlay: () => overlay.id,
   tab: () => tab,
+  intro: () => intro.current?.id ?? null,
   politics: () => ({ seats: [...world.politics.seats], government: [...world.politics.government], influence: world.politics.influence }),
   verdict: () => world.verdict,
   // Test moments: put New Dawn in sole charge, or put a crisis before the cabinet.
