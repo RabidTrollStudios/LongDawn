@@ -1,7 +1,9 @@
 // What the map colours the regions by. Warm always means better; "none" is a neutral scale.
 // Overlays with a range keep a fixed scale, so small differences look small; the rest stretch
 // across the regions shown.
+import { PLAYER } from '../sim/parties';
 import type { Totals } from '../sim/stats';
+import type { World } from '../sim/world';
 import { fmtIndex, fmtPct, fmtPeople, fmtScore, fmtWage } from './format';
 
 export interface Overlay {
@@ -9,11 +11,12 @@ export interface Overlay {
   name: string;
   better: 'high' | 'low' | 'none';
   range?: readonly [number, number];
-  value(t: Totals): number;
+  value(t: Totals, world: World, region: number): number;
   format(v: number): string;
 }
 
 export const OVERLAYS: readonly Overlay[] = [
+  { id: 'support', name: 'New Dawn', better: 'high', range: [0, 400], value: (_t, w, r) => w.politics.regionPoll[r][PLAYER], format: fmtPct },
   { id: 'mood', name: 'Mood', better: 'high', range: [250, 750], value: (t) => t.mood, format: fmtScore },
   { id: 'trust', name: 'Trust', better: 'high', range: [200, 700], value: (t) => t.trust, format: fmtScore },
   { id: 'jobless', name: 'Jobless', better: 'low', range: [0, 150], value: (t) => t.unemployment, format: fmtPct },

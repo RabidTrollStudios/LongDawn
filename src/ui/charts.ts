@@ -23,6 +23,7 @@ export const TRENDS: readonly Trend[] = [
   { id: 'housing', name: 'Rents (start = 100)', colour: '#e39b5b', lo: 500, hi: 2500, value: (s) => s.housing, format: fmtIndex },
   { id: 'afford', name: 'Needs incomes cover', colour: '#b5d99c', lo: 0, hi: 1000, value: (s) => s.afford, format: fmtPct },
   { id: 'safety', name: 'Safety', colour: '#a8b8d0', lo: 0, hi: 1000, value: (s) => s.safety, format: fmtPct },
+  { id: 'support', name: 'New Dawn in the polls', colour: '#f2a65a', lo: 0, hi: 500, value: (s) => s.support, format: fmtPct },
   { id: 'mood', name: 'Mood', colour: '#f2a65a', lo: 0, hi: 1000, value: (s) => s.mood, format: fmtScore },
   { id: 'trust', name: 'Trust', colour: '#7fb3d5', lo: 0, hi: 1000, value: (s) => s.trust, format: fmtScore },
 ];

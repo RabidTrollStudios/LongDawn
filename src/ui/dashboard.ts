@@ -9,10 +9,19 @@ import type { World } from '../sim/world';
 import { trendsBlock } from './charts';
 import { escapeHtml, fmtIndex, fmtMoney, fmtPct, fmtPeople, fmtScore, fmtWage } from './format';
 import { OVERLAYS, type Overlay } from './overlays';
+import { newsTab, PARTY_COLOURS, politicsTab } from './politicsView';
+import { PARTIES, PLAYER } from '../sim/parties';
 
-export const TABS = ['nation', 'economy', 'trends', 'region'] as const;
+export const TABS = ['nation', 'economy', 'trends', 'region', 'politics', 'news'] as const;
 export type Tab = (typeof TABS)[number];
-const TAB_NAMES: Record<Tab, string> = { nation: 'Nation', economy: 'Economy', trends: 'Trends', region: 'Region' };
+const TAB_NAMES: Record<Tab, string> = {
+  nation: 'Nation',
+  economy: 'Economy',
+  trends: 'Trends',
+  region: 'Region',
+  politics: 'Politics',
+  news: 'News',
+};
 
 const AGE_COLOURS = ['#7fb3d5', '#9bd1a5', '#e8c46a', '#e39b5b', '#b48ac9'];
 
@@ -139,6 +148,16 @@ function trendsTab(world: World): string {
   return `<section data-testid="trends-panel"><h2>Over the generation</h2>${trendsBlock(world.history)}</section>`;
 }
 
+function regionPolitics(world: World, region: number): string {
+  const pol = world.politics;
+  const gov = pol.regionGov[region];
+  const support = pol.regionPoll[region][PLAYER];
+  const seats = pol.regionSeats[region].reduce((a, b) => a + b, 0);
+  return `${row('Governed by', `<i class="chip" style="background:${PARTY_COLOURS[gov]}"></i>${escapeHtml(PARTIES[gov].name)}`, 'region-gov')}
+    ${row('New Dawn support', fmtPct(support), 'region-support')}
+    ${row('Seats', `${pol.regionSeats[region][PLAYER]} of ${seats} are New Dawn`, 'region-seats')}`;
+}
+
 function regionTab(world: World, region: number): string {
   if (region < 0) return `<section data-testid="region-panel"><p class="hint">Click a region on the map.</p></section>`;
   const def = REGIONS[region];
@@ -146,6 +165,7 @@ function regionTab(world: World, region: number): string {
     <h2 data-testid="region-name">${escapeHtml(def.name)}</h2>
     <div class="kind">${escapeHtml(def.kind)}</div>
     <p class="problem">${escapeHtml(def.problem)}</p>
+    ${regionPolitics(world, region)}
     ${totalsBlock(regionTotals(world.regions[region]), 'region')}
     <h3>Needs</h3>${livingRows(regionTotals(world.regions[region]), 'region')}${needsTable(world, world.regions[region].needs, 'region-needs-table')}
     <h3>Ages</h3>${ageBar(world, region)}
@@ -161,7 +181,17 @@ export function renderDashboard(el: HTMLElement, world: World, overlay: Overlay,
     (t) => `<button data-tab="${t}" data-testid="tab-${t}" class="${t === tab ? 'active' : ''}">${TAB_NAMES[t]}</button>`,
   ).join('');
   const body =
-    tab === 'economy' ? economyTab(world) : tab === 'trends' ? trendsTab(world) : tab === 'region' ? regionTab(world, region) : nationTab(world);
+    tab === 'economy'
+      ? economyTab(world)
+      : tab === 'trends'
+        ? trendsTab(world)
+        : tab === 'region'
+          ? regionTab(world, region)
+          : tab === 'politics'
+            ? politicsTab(world, region)
+            : tab === 'news'
+              ? newsTab(world)
+              : nationTab(world);
   el.innerHTML = `<section><h3>Map shows</h3><div class="overlays">${buttons}</div></section>
     <nav class="tabs">${tabs}</nav>
     ${body}`;

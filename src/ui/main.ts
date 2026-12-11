@@ -5,7 +5,10 @@ import { regionIndex, REGIONS } from '../sim/regions';
 import { nationTotals, regionTotals } from '../sim/stats';
 import { POLICY_KEYS, type Policy } from '../sim/policy';
 import { advance, createWorld, hashWorld, isOver, step, type World } from '../sim/world';
+import { campaign, groom, mediaPush, sway, type Outcome } from '../sim/actions';
+import { PLAYER } from '../sim/parties';
 import { renderDashboard, TABS, type Tab } from './dashboard';
+import { weeksToElection } from './politicsView';
 import { drawMap, regionAt, regionScreenPoint } from './map';
 import { overlayById, shades, type Overlay } from './overlays';
 
@@ -41,6 +44,10 @@ function toSpeed(n: number): Speed {
 
 const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="map"]')!;
 const dateEl = document.querySelector<HTMLElement>('[data-testid="date"]')!;
+const statusEl = document.querySelector<HTMLElement>('[data-testid="party-status"]')!;
+const toastEl = document.querySelector<HTMLElement>('[data-testid="toast"]')!;
+let toastTimer = 0;
+let elections = world.politics.elections;
 const dashboard = document.querySelector<HTMLElement>('[data-testid="dashboard"]')!;
 const speedButtons = [...document.querySelectorAll<HTMLButtonElement>('[data-speed]')];
 
@@ -59,11 +66,31 @@ dashboard.addEventListener('click', (e) => {
   const target = e.target as HTMLElement;
   const o = target.closest<HTMLButtonElement>('[data-overlay]');
   const t = target.closest<HTMLButtonElement>('[data-tab]');
+  const a = target.closest<HTMLButtonElement>('[data-action]');
   if (o) overlay = overlayById(o.dataset.overlay ?? null);
   else if (t) tab = toTab(t.dataset.tab ?? '');
+  else if (a) toast(act(a));
   else return;
   render();
 });
+
+// Runs a player action from a dashboard button. Actions change the world only between weeks.
+function act(b: HTMLButtonElement): Outcome {
+  const d = b.dataset;
+  if (d.action === 'campaign') return campaign(world, Number(d.region));
+  if (d.action === 'media') return mediaPush(world);
+  if (d.action === 'groom') return groom(world, Number(d.id));
+  if (d.action === 'sway') return sway(world, Number(d.party));
+  return { ok: false, message: 'Nothing to do.' };
+}
+
+function toast(o: Outcome): void {
+  toastEl.textContent = o.message;
+  toastEl.classList.toggle('bad', !o.ok);
+  toastEl.hidden = false;
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => (toastEl.hidden = true), 3000);
+}
 
 function canvasPoint(e: MouseEvent): [number, number] {
   const rect = canvas.getBoundingClientRect();
@@ -103,6 +130,9 @@ function setSpeed(s: Speed): void {
 
 function render(): void {
   dateEl.textContent = formatDate(world.tick);
+  const pol = world.politics;
+  const seats = pol.seats[PLAYER];
+  statusEl.textContent = `New Dawn · ${seats} seat${seats === 1 ? '' : 's'} · ${pol.government.includes(PLAYER) ? 'In government' : 'Opposition'} · Influence ${pol.influence} · Election in ${weeksToElection(world)}`;
   for (const b of speedButtons) b.classList.toggle('active', Number(b.dataset.speed) === speed);
   const scroll = dashboard.scrollTop;
   renderDashboard(dashboard, world, overlay, selected, tab);
@@ -118,7 +148,7 @@ function drawNation(): void {
     canvas.width = w;
     canvas.height = h;
   }
-  const values = world.regions.map((r) => overlay.value(regionTotals(r)));
+  const values = world.regions.map((r, i) => overlay.value(regionTotals(r), world, i));
   drawMap(canvas.getContext('2d')!, w, h, {
     shades: shades(overlay, values),
     labels: values.map((v) => overlay.format(v)),
@@ -141,6 +171,12 @@ function frame(now: number): void {
       step(world);
       stepped = true;
     }
+    if (world.politics.elections !== elections) {
+      // Pause on election night, so the result can be read.
+      elections = world.politics.elections;
+      speed = 0;
+      tab = 'politics';
+    }
     if (stepped) render();
   }
   requestAnimationFrame(frame);
@@ -153,6 +189,11 @@ function frame(now: number): void {
   speed: () => speed,
   overlay: () => overlay.id,
   tab: () => tab,
+  politics: () => ({ seats: [...world.politics.seats], government: [...world.politics.government], influence: world.politics.influence }),
+  setInfluence: (n: number) => {
+    world.politics.influence = n;
+    render();
+  },
   economy: () => ({ ...world.economy }),
   policy: () => ({ ...world.policy }),
   selected: () => (selected >= 0 ? REGIONS[selected].id : null),

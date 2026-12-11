@@ -15,6 +15,9 @@ export interface Sample {
   housing: number;
   afford: number;
   safety: number;
+  // The player's share of the vote, per mille, and seats.
+  support: number;
+  seats: number;
 }
 
 export type History = Sample[];

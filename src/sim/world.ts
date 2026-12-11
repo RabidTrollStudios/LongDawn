@@ -7,7 +7,21 @@ import { adjustEmployment, adjustWages, retrain, WAGE_WEEKS } from './labour';
 import { settleMood, updateMood, type Living } from './mood';
 import { NEED_WEEKS, priceNeeds, updateNeeds } from './needs';
 import { ageOneYear, createRegion, type RegionState } from './people';
+import { PARTIES, PLAYER } from './parties';
 import { startingPolicy, POLICY_KEYS, type Policy } from './policy';
+import {
+  holdElection,
+  INFLUENCE_CAP,
+  influenceIncome,
+  politicalYear,
+  POLL_WEEKS,
+  settleRecognition,
+  startPolitics,
+  takePoll,
+  termServed,
+  TERM_WEEKS,
+  type Politics,
+} from './politics';
 import { REGIONS } from './regions';
 import { makeRng, type Rng } from './rng';
 import { nationTotals, regionTotals } from './stats';
@@ -20,8 +34,16 @@ export interface World {
   regions: RegionState[];
   economy: Economy;
   policy: Policy;
-  // Not hashed: a record for the charts.
+  politics: Politics;
+  // Not hashed: a record for the charts, and the news.
   history: History;
+  news: NewsItem[];
+}
+
+export interface NewsItem {
+  tick: number;
+  text: string;
+  tone: 'good' | 'bad' | 'neutral';
 }
 
 export function living(world: World): Living {
@@ -45,12 +67,15 @@ export function createWorld(seed: number, policy: Partial<Policy> = {}): World {
     regions,
     economy: createEconomy(regions, CAP_START),
     policy: { ...startingPolicy(), ...policy },
+    politics: startPolitics(rng),
     history: [],
+    news: [],
   };
   checkNeeds(world);
   budget(regions, world.economy, world.policy, measure(regions, world.economy), 0);
   const l = living(world);
   regions.forEach((r) => settleMood(r, l));
+  holdElection(world.politics, regions, 0, nationTotals(world).mood);
   record(world);
   return world;
 }
@@ -91,6 +116,8 @@ function record(world: World): void {
     housing: t.housing,
     afford: t.afford,
     safety: t.safety,
+    support: world.politics.poll[PLAYER],
+    seats: world.politics.seats[PLAYER],
   });
 }
 
@@ -115,7 +142,40 @@ export function step(world: World): void {
   const l = living(world);
   world.regions.forEach((r) => updateMood(r, l));
   if (world.tick % WEEKS_PER_YEAR === 0) world.regions.forEach((r, i) => ageOneYear(r, REGIONS[i]));
+  runPolitics(world);
   if (world.tick % SAMPLE_WEEKS === 0) record(world);
+}
+
+// Influence each week, polls each month, the political year, and elections every four years.
+function runPolitics(world: World): void {
+  const pol = world.politics;
+  pol.influence = Math.min(INFLUENCE_CAP, pol.influence + influenceIncome(pol));
+  const mood = nationTotals(world).mood;
+  const govMood = mood - pol.moodAtElection;
+  if (world.tick % POLL_WEEKS === 0) {
+    takePoll(pol, world.regions, govMood, termServed(pol, world.tick));
+    settleRecognition(pol);
+  }
+  if (world.tick % WEEKS_PER_YEAR === 0) {
+    for (const d of politicalYear(pol, world.regions, world.rng)) {
+      const party = PARTIES[d.politician.party].name;
+      const role = d.politician.leader ? `leader of ${party}` : `of ${party}`;
+      const why = d.reason === 'retired' ? 'retires' : d.reason === 'died' ? 'has died' : 'resigns in disgrace';
+      world.news.push({ tick: world.tick, text: `${d.politician.name}, ${role}, ${why}.`, tone: d.politician.party === PLAYER ? 'bad' : 'neutral' });
+    }
+  }
+  if (world.tick >= pol.nextElection) {
+    const before = pol.seats[PLAYER];
+    holdElection(pol, world.regions, govMood, mood);
+    pol.nextElection += TERM_WEEKS;
+    const gov = pol.government.map((p) => PARTIES[p].name).join(', ');
+    const seats = pol.seats[PLAYER];
+    world.news.push({
+      tick: world.tick,
+      text: `Election: New Dawn wins ${seats} seat${seats === 1 ? '' : 's'} (was ${before}). Government: ${gov}.`,
+      tone: seats > before ? 'good' : seats < before ? 'bad' : 'neutral',
+    });
+  }
 }
 
 export function advance(world: World, ticks: number): void {
@@ -151,5 +211,9 @@ export function hashWorld(world: World): number {
   }
   for (const v of Object.values(world.economy)) mix(v);
   for (const k of POLICY_KEYS) mix(world.policy[k]);
+  const pol = world.politics;
+  for (const p of pol.parties) for (const v of [...p.platform, ...p.boost, p.recognition, p.scandal, p.relation]) mix(v);
+  for (const v of [...pol.seats, ...pol.poll, ...pol.government, ...pol.regionGov, pol.influence, pol.nextElection, pol.moodAtElection]) mix(v);
+  for (const p of pol.politicians) for (const v of [p.id, p.party, p.age, p.profile, p.leader ? 1 : 0]) mix(v);
   return h;
 }

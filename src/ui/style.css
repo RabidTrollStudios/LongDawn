@@ -269,3 +269,164 @@ aside h3 {
 .row[title] {
   cursor: help;
 }
+
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.party-status {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.chip {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: baseline;
+}
+
+.chamber {
+  width: 100%;
+  display: block;
+}
+
+.chamber-label {
+  fill: var(--muted);
+  font-size: 9px;
+}
+
+.in-gov td:first-child {
+  font-weight: 600;
+}
+
+.gov {
+  margin: 0 0 6px;
+  color: #c4c9d4;
+}
+
+.axis {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  margin: 3px 0;
+}
+
+.axis-name {
+  width: 80px;
+  color: var(--muted);
+}
+
+.axis-track {
+  position: relative;
+  flex: 1;
+  height: 6px;
+  background: var(--bg);
+  border-radius: 3px;
+}
+
+.axis-track::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  bottom: -2px;
+  width: 1px;
+  background: var(--line);
+}
+
+.axis-track span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--dawn);
+  border-radius: 3px;
+}
+
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.act,
+.mini {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.act {
+  padding: 5px 10px;
+}
+
+.act small {
+  color: var(--dawn);
+  margin-left: 4px;
+}
+
+.mini {
+  padding: 0 6px;
+  margin-left: 4px;
+  font-size: 12px;
+}
+
+.act:disabled,
+.mini:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.roster td:last-child {
+  text-align: right;
+}
+
+.news {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+}
+
+.news li {
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.35;
+}
+
+.news li span {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.news li.good {
+  color: #b5d99c;
+}
+
+.news li.bad {
+  color: #e8a39a;
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  background: var(--panel);
+  border: 1px solid var(--dawn);
+  border-radius: 6px;
+  color: var(--text);
+}
+
+.toast.bad {
+  border-color: #d9534f;
+}
