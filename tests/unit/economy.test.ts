@@ -11,6 +11,9 @@ import { nationTotals, regionTotals, sectorTotals } from '../../src/sim/stats';
 import { advance, createWorld, hashWorld, type World } from '../../src/sim/world';
 
 const YEAR = WEEKS_PER_YEAR;
+
+// The nation with no other party's agenda and no events, to watch the economy alone.
+const quietWorld = (seed: number, policy = {}) => createWorld(seed, policy, { agenda: false, events: false });
 const sector = (id: string) => SECTORS.findIndex((s) => s.id === id);
 
 function yearsOf(world: World, years: number): World {
@@ -73,14 +76,14 @@ describe('automating sectors', () => {
   });
 
   it('spreads faster in the tech coast than in the old mining country', () => {
-    const world = yearsOf(createWorld(1), 15);
+    const world = yearsOf(quietWorld(1), 15);
     const silver = regionTotals(world.regions[regionIndex('silverbay')]).automation;
     const slate = regionTotals(world.regions[regionIndex('slate')]).automation;
     expect(silver).toBeGreaterThan(slate);
   });
 
   it('cuts office jobs as it spreads', () => {
-    const world = createWorld(1);
+    const world = quietWorld(1);
     const before = sectorTotals(world, sector('admin')).employed;
     yearsOf(world, 20);
     expect(sectorTotals(world, sector('admin')).employed).toBeLessThan(before / 2);
@@ -95,7 +98,7 @@ describe('the labour market', () => {
   });
 
   it('retrains people without losing anyone', () => {
-    const world = yearsOf(createWorld(2), 18);
+    const world = yearsOf(quietWorld(2), 18);
     const policy = { ...world.policy, retraining: 3000 };
     for (const r of world.regions) {
       const before = populationOf(r);
@@ -105,12 +108,12 @@ describe('the labour market', () => {
   });
 
   it('never pays below the minimum wage', () => {
-    const world = yearsOf(createWorld(3, { minWage: 700 }), 30);
+    const world = yearsOf(quietWorld(3, { minWage: 700 }), 30);
     for (const r of world.regions) for (const c of r.cohorts) expect(c.wage).toBeGreaterThanOrEqual(700);
   });
 
   it('opens a valley: joblessness climbs as machines spread, if nobody acts', () => {
-    const world = createWorld(1);
+    const world = quietWorld(1);
     const start = nationTotals(world).unemployment;
     yearsOf(world, 20);
     expect(nationTotals(world).unemployment).toBeGreaterThan(start * 4);
@@ -119,7 +122,7 @@ describe('the labour market', () => {
 
 describe('the economy', () => {
   it('moves income from workers to owners, if nobody acts', () => {
-    const world = createWorld(1);
+    const world = quietWorld(1);
     const labour = labourShare(world.economy);
     const owners = ownerShare(world.economy);
     yearsOf(world, 30);
@@ -128,14 +131,14 @@ describe('the economy', () => {
   });
 
   it('makes everyday goods cheaper once they are automated', () => {
-    const world = createWorld(1);
+    const world = quietWorld(1);
     expect(world.economy.priceLevel).toBe(1000);
     yearsOf(world, 25);
     expect(world.economy.priceLevel).toBeLessThan(800);
   });
 
   it('adds each deficit to the debt', () => {
-    const world = yearsOf(createWorld(1), 3);
+    const world = yearsOf(quietWorld(1), 3);
     const debt = world.economy.debt;
     advance(world, 1);
     const e = world.economy;
@@ -143,29 +146,29 @@ describe('the economy', () => {
   });
 
   it('pays a dividend from a national fund once it can afford one, and it lifts trust', () => {
-    const plain = yearsOf(createWorld(1), 30);
-    const funded = yearsOf(createWorld(1, { fundShare: 300, dividend: 120 }), 30);
+    const plain = yearsOf(quietWorld(1), 30);
+    const funded = yearsOf(quietWorld(1, { fundShare: 300, dividend: 120 }), 30);
     expect(funded.economy.fund).toBeGreaterThan(0);
     expect(funded.economy.paid).toBe(120);
     expect(nationTotals(funded).mood).toBeGreaterThan(nationTotals(plain).mood);
   });
 
   it('pays no dividend while the fund is empty', () => {
-    const world = createWorld(1, { dividend: 100 });
+    const world = quietWorld(1, { dividend: 100 });
     advance(world, 1);
     expect(world.economy.paid).toBe(0);
   });
 
   it('records a sample every four weeks', () => {
-    const world = yearsOf(createWorld(1), 1);
+    const world = yearsOf(quietWorld(1), 1);
     expect(world.history.length).toBe(1 + YEAR / 4);
     expect(world.history[world.history.length - 1].tick).toBe(YEAR);
   });
 
   it('repeats exactly, and policy changes the outcome', () => {
-    const a = yearsOf(createWorld(4), 12);
-    const b = yearsOf(createWorld(4), 12);
-    const c = yearsOf(createWorld(4, { pace: 1300 }), 12);
+    const a = yearsOf(quietWorld(4), 12);
+    const b = yearsOf(quietWorld(4), 12);
+    const c = yearsOf(quietWorld(4, { pace: 1300 }), 12);
     expect(hashWorld(a)).toBe(hashWorld(b));
     expect(hashWorld(c)).not.toBe(hashWorld(a));
   });

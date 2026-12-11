@@ -28,9 +28,11 @@ export function demandIndex(sector: number, outputIndex: number): number {
   return Math.max(200, 1000 + Math.floor((SECTORS[sector].demand * felt) / 1000));
 }
 
-export function jobsOnOffer(region: RegionState, sector: number, outputIndex: number): number {
+// A shorter working week shares the same work among more people.
+export function jobsOnOffer(region: RegionState, sector: number, outputIndex: number, workweek = 1000): number {
   const human = 1000 - region.adoption[sector];
-  return Math.floor((Math.floor((region.baseJobs[sector] * human) / 1000) * demandIndex(sector, outputIndex)) / 1000);
+  const jobs = Math.floor((Math.floor((region.baseJobs[sector] * human) / 1000) * demandIndex(sector, outputIndex)) / 1000);
+  return Math.floor((jobs * 1000) / Math.max(500, workweek));
 }
 
 function sectorCohorts(region: RegionState, sector: number): Cohort[] {
@@ -40,11 +42,11 @@ function sectorCohorts(region: RegionState, sector: number): Cohort[] {
 }
 
 // Moves employment a step toward the jobs on offer: lay-offs fall on every band alike, hiring favours the young.
-export function adjustEmployment(region: RegionState, outputIndex: number): void {
+export function adjustEmployment(region: RegionState, outputIndex: number, workweek = 1000): void {
   for (let s = 0; s < SECTOR_COUNT; s++) {
     const cs = sectorCohorts(region, s);
     const employed = cs.reduce((a, c) => a + c.employed, 0);
-    const gap = jobsOnOffer(region, s, outputIndex) - employed;
+    const gap = jobsOnOffer(region, s, outputIndex, workweek) - employed;
     if (gap === 0) continue;
     const move = Math.trunc(gap / HIRING_PACE) || Math.sign(gap);
     if (move < 0) {
@@ -66,7 +68,7 @@ export function retrain(region: RegionState, outputIndex: number, policy: Policy
   for (let s = 0; s < SECTOR_COUNT; s++) {
     const cs = sectorCohorts(region, s);
     const people = cs.reduce((a, c) => a + c.people, 0);
-    openings.push(Math.max(0, jobsOnOffer(region, s, outputIndex) - people));
+    openings.push(Math.max(0, jobsOnOffer(region, s, outputIndex, policy.workweek) - people));
   }
   let roomLeft = openings.reduce((a, b) => a + b, 0);
   let moved = 0;

@@ -15,6 +15,8 @@ export interface Policy {
   // Share of capital income paid into the national fund, and the fund's weekly dividend to every adult.
   fundShare: number;
   dividend: number;
+  // Share of what flows into the fund that is passed on to the budget instead, per mille.
+  fundToBudget: number;
   // Share of each need the state provides free to everyone, per mille.
   freeFood: number;
   freeHousing: number;
@@ -25,6 +27,17 @@ export interface Policy {
   housingBuild: number;
   // Weekly spending per person on police, courts and community safety.
   policing: number;
+  // A universal basic income paid from the budget to every adult each week.
+  ubi: number;
+  // Paid hours against a full week, per mille (800 is a four-day week).
+  workweek: number;
+  // Civic and creative programmes for people without paid work: how much of the hurt of
+  // joblessness they take away, per mille.
+  purpose: number;
+  // Public oversight of the machines and the advisor, per mille.
+  oversight: number;
+  // What the government is judged on: 0 = output, 1 = wellbeing.
+  measure: number;
 }
 
 export function startingPolicy(): Policy {
@@ -38,6 +51,7 @@ export function startingPolicy(): Policy {
     retraining: 1000,
     fundShare: 0,
     dividend: 0,
+    fundToBudget: 0,
     freeFood: 0,
     freeHousing: 0,
     freeHealth: 600,
@@ -45,6 +59,11 @@ export function startingPolicy(): Policy {
     freeTransit: 300,
     housingBuild: 0,
     policing: 20,
+    ubi: 0,
+    workweek: 1000,
+    purpose: 0,
+    oversight: 200,
+    measure: 0,
   };
 }
 
@@ -58,6 +77,7 @@ export const POLICY_KEYS: readonly (keyof Policy)[] = [
   'retraining',
   'fundShare',
   'dividend',
+  'fundToBudget',
   'freeFood',
   'freeHousing',
   'freeHealth',
@@ -65,4 +85,9 @@ export const POLICY_KEYS: readonly (keyof Policy)[] = [
   'freeTransit',
   'housingBuild',
   'policing',
+  'ubi',
+  'workweek',
+  'purpose',
+  'oversight',
+  'measure',
 ];

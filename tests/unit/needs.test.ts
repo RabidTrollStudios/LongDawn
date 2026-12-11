@@ -7,6 +7,9 @@ import { advance, createWorld, type World } from '../../src/sim/world';
 
 const YEAR = WEEKS_PER_YEAR;
 
+// The nation with no other party's agenda and no events, to watch the economy alone.
+const quietWorld = (seed: number, policy = {}) => createWorld(seed, policy, { agenda: false, events: false });
+
 function yearsOf(world: World, years: number): World {
   advance(world, years * YEAR);
   return world;
@@ -21,7 +24,7 @@ describe('need data', () => {
 
 describe('needs at the start', () => {
   it('opens with every need in supply and at its starting price', () => {
-    const world = createWorld(1);
+    const world = quietWorld(1);
     for (const r of world.regions) {
       for (let n = 0; n < NEED_COUNT; n++) {
         expect(r.needs.price[n]).toBe(1000);
@@ -32,14 +35,14 @@ describe('needs at the start', () => {
   });
 
   it('costs most to live in the tech coast', () => {
-    const world = createWorld(1);
+    const world = quietWorld(1);
     const costs = world.regions.map((r) => r.needs.cost);
     expect(Math.max(...costs)).toBe(world.regions[regionIndex('silverbay')].needs.cost);
   });
 
   it('takes free provision off what households pay, and puts it on the state', () => {
-    const paying = createWorld(1, { freeHealth: 0, freeTransit: 0 });
-    const free = createWorld(1, { freeHealth: 1000, freeTransit: 1000 });
+    const paying = quietWorld(1, { freeHealth: 0, freeTransit: 0 });
+    const free = quietWorld(1, { freeHealth: 1000, freeTransit: 1000 });
     const r = regionIndex('ironvale');
     expect(free.regions[r].needs.cost).toBeLessThan(paying.regions[r].needs.cost);
     expect(paying.regions[r].needs.publicCost).toBe(0);
@@ -50,7 +53,7 @@ describe('needs at the start', () => {
 
 describe('needs over time', () => {
   it('runs short of homes where demand outpaces building, and prices follow', () => {
-    const world = yearsOf(createWorld(1), 15);
+    const world = yearsOf(quietWorld(1), 15);
     const silver = world.regions[regionIndex('silverbay')].needs;
     const slate = world.regions[regionIndex('slate')].needs;
     expect(silver.capacity[HOUSING]).toBeLessThan(900);
@@ -59,14 +62,14 @@ describe('needs over time', () => {
   });
 
   it('eases the housing shortage when the state builds', () => {
-    const plain = yearsOf(createWorld(1), 15);
-    const built = yearsOf(createWorld(1, { housingBuild: 30 }), 15);
+    const plain = yearsOf(quietWorld(1), 15);
+    const built = yearsOf(quietWorld(1, { housingBuild: 30 }), 15);
     const r = regionIndex('silverbay');
     expect(built.regions[r].needs.price[HOUSING]).toBeLessThan(plain.regions[r].needs.price[HOUSING]);
   });
 
   it('makes energy cheaper as clean power spreads, to a floor', () => {
-    const world = yearsOf(createWorld(1), 40);
+    const world = yearsOf(quietWorld(1), 40);
     for (const r of world.regions) {
       expect(r.needs.price[ENERGY]).toBeLessThan(700);
       expect(r.needs.price[ENERGY]).toBeGreaterThanOrEqual(450);
@@ -74,12 +77,12 @@ describe('needs over time', () => {
   });
 
   it('makes food cheaper once farming, freight and shops are automated', () => {
-    const world = yearsOf(createWorld(1), 30);
+    const world = yearsOf(quietWorld(1), 30);
     expect(world.regions[regionIndex('harrow')].needs.price[FOOD]).toBeLessThan(900);
   });
 
   it('strains health care as the nation ages', () => {
-    const world = yearsOf(createWorld(1), 12);
+    const world = yearsOf(quietWorld(1), 12);
     const slate = world.regions[regionIndex('slate')].needs;
     expect(slate.price[HEALTH]).toBeGreaterThan(1000);
   });
@@ -87,19 +90,19 @@ describe('needs over time', () => {
   it('grows less safe as joblessness rises and trust falls; policing helps', () => {
     expect(crime(400, 200, 20)).toBeGreaterThan(crime(50, 450, 20));
     expect(crime(400, 200, 40)).toBeLessThan(crime(400, 200, 20));
-    const world = yearsOf(createWorld(1), 22);
+    const world = yearsOf(quietWorld(1), 22);
     expect(nationTotals(world).safety).toBeLessThan(700);
   });
 
   it('counts free provision as secure even for those who cannot pay', () => {
-    const world = yearsOf(createWorld(1, { freeFood: 1000 }), 20);
+    const world = yearsOf(quietWorld(1, { freeFood: 1000 }), 20);
     const r = world.regions[regionIndex('slate')];
     expect(security(r.needs, world.policy, FOOD)).toBe(Math.min(1000, r.needs.capacity[FOOD]));
   });
 
   it('lifts mood when the basics are free', () => {
-    const plain = yearsOf(createWorld(1), 20);
-    const free = yearsOf(createWorld(1, { freeFood: 1000, freeHousing: 500, freeHealth: 1000, freeTransit: 1000 }), 20);
+    const plain = yearsOf(quietWorld(1), 20);
+    const free = yearsOf(quietWorld(1, { freeFood: 1000, freeHousing: 500, freeHealth: 1000, freeTransit: 1000 }), 20);
     expect(nationTotals(free).mood).toBeGreaterThan(nationTotals(plain).mood + 100);
     expect(regionTotals(free.regions[0]).afford).toBeGreaterThan(regionTotals(plain.regions[0]).afford);
   });

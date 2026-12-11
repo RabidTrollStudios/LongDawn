@@ -18,9 +18,16 @@ export interface Living {
   incomeTax: number;
   benefit: number;
   pension: number;
+  // Everything paid to every adult alike: the fund's dividend and any basic income.
   dividend: number;
   ownerShare: number;
+  // Paid hours against a full week, and how much purpose programmes ease joblessness, per mille.
+  workweek: number;
+  purpose: number;
 }
+
+// Shorter weeks give people time back: the most it adds to a worker's mood, at no work at all.
+export const LEISURE = 150;
 
 // 500 when income just covers the cost of living; up to 800 when it is double, down to 200 when it is half or less.
 export function incomeMood(income: number, cost: number): number {
@@ -29,18 +36,21 @@ export function incomeMood(income: number, cost: number): number {
 }
 
 export function takeHome(wage: number, l: Living): number {
-  return wage - Math.floor((wage * l.incomeTax) / 1000) + l.dividend;
+  const paid = Math.floor((wage * l.workweek) / 1000);
+  return paid - Math.floor((paid * l.incomeTax) / 1000) + l.dividend;
 }
 
 export function joblessMood(cost: number, l: Living): number {
-  return Math.max(0, incomeMood(l.benefit + l.dividend, cost) - JOBLESS_PENALTY);
+  const hurt = Math.floor((JOBLESS_PENALTY * (1000 - l.purpose)) / 1000);
+  return Math.max(0, incomeMood(l.benefit + l.dividend, cost) - hurt);
 }
 
 // adoption is the share of the cohort's sector already automated in its region, per mille;
 // short is how much shortages of food, homes, health care, energy, transit and safety hurt.
 export function cohortTarget(c: Cohort, cost: number, l: Living, adoption = 0, short = 0): number {
   if (c.people <= 0) return c.mood;
-  const working = Math.max(0, incomeMood(takeHome(c.wage, l), cost) - Math.floor((adoption * INSECURITY) / 1000));
+  const leisure = Math.floor(((1000 - l.workweek) * LEISURE) / 1000);
+  const working = Math.max(0, incomeMood(takeHome(c.wage, l), cost) + leisure - Math.floor((adoption * INSECURITY) / 1000));
   return Math.max(0, Math.floor((c.employed * working + (c.people - c.employed) * joblessMood(cost, l)) / c.people) - short);
 }
 

@@ -10,9 +10,10 @@ import { trendsBlock } from './charts';
 import { escapeHtml, fmtIndex, fmtMoney, fmtPct, fmtPeople, fmtScore, fmtWage } from './format';
 import { OVERLAYS, type Overlay } from './overlays';
 import { newsTab, PARTY_COLOURS, politicsTab } from './politicsView';
+import { lawsTab } from './lawsView';
 import { PARTIES, PLAYER } from '../sim/parties';
 
-export const TABS = ['nation', 'economy', 'trends', 'region', 'politics', 'news'] as const;
+export const TABS = ['nation', 'economy', 'trends', 'region', 'politics', 'laws', 'news'] as const;
 export type Tab = (typeof TABS)[number];
 const TAB_NAMES: Record<Tab, string> = {
   nation: 'Nation',
@@ -20,6 +21,7 @@ const TAB_NAMES: Record<Tab, string> = {
   trends: 'Trends',
   region: 'Region',
   politics: 'Politics',
+  laws: 'Laws',
   news: 'News',
 };
 
@@ -189,6 +191,8 @@ export function renderDashboard(el: HTMLElement, world: World, overlay: Overlay,
           ? regionTab(world, region)
           : tab === 'politics'
             ? politicsTab(world, region)
+            : tab === 'laws'
+              ? lawsTab(world, region)
             : tab === 'news'
               ? newsTab(world)
               : nationTab(world);

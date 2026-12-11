@@ -19,6 +19,8 @@ const WEALTH_SPEND = 30;
 // Share of income saved as wealth, per mille: owners keep far more of what they earn.
 const OWNER_SAVING = 300;
 const HOUSEHOLD_SAVING = 50;
+// Weekly cost of purpose programmes for each jobless person, at full strength.
+export const PURPOSE_COST = 240;
 // How far fully automated goods production cuts the cost of living, per mille.
 const GOODS_DISCOUNT = 400;
 const GOODS_SECTORS = ['transport', 'retail', 'manufacturing', 'agriculture'];
@@ -62,16 +64,18 @@ export function refWage(region: number, sector: number): number {
   return perMille(SECTORS[sector].wage, REGIONS[region].wageIndex);
 }
 
-// How much more a machine produces than the worker it replaced, per mille: better as capability grows.
+// How much more a machine produces than the worker it replaced, per mille: up to three times as much
+// as capability grows. This is where abundance comes from.
 export function machineProductivity(cap: number): number {
-  return 1000 + Math.floor((cap * 1000) / CAP_MAX);
+  return 1000 + Math.floor((cap * 2000) / CAP_MAX);
 }
 
 export function outputIndex(e: Economy): number {
   return e.startOutput > 0 ? Math.floor((e.output * 1000) / e.startOutput) : 1000;
 }
 
-export function measure(regions: readonly RegionState[], e: Economy): Flows {
+// workweek scales what each worker produces and is paid: a four-day week makes four days' worth.
+export function measure(regions: readonly RegionState[], e: Economy, workweek = 1000): Flows {
   const index = outputIndex(e);
   const machine = machineProductivity(e.capability);
   const goods = GOODS_SECTORS.map((id) => SECTORS.findIndex((s) => s.id === id));
@@ -91,8 +95,8 @@ export function measure(regions: readonly RegionState[], e: Economy): Flows {
       const value = Math.floor((refWage(ri, s) * VALUE_PER_WAGE) / 1000);
       for (let b = 0; b < BAND_COUNT; b++) {
         const c = r.cohorts[cohortIndex(s, b)];
-        output += c.employed * value;
-        labour += c.employed * c.wage;
+        output += Math.floor((c.employed * value * workweek) / 1000);
+        labour += Math.floor((c.employed * c.wage * workweek) / 1000);
         jobless += c.people - c.employed;
         adults += c.people;
         population += c.people;
@@ -154,8 +158,9 @@ function yearly(amount: number, rate: number): number {
   return Math.floor((amount * rate) / 1000 / WEEKS_PER_YEAR);
 }
 
-// This week's taxes and spending, without paying anything yet. toFund is what goes to the national fund untaxed.
-export function budget(regions: readonly RegionState[], e: Economy, policy: Policy, f: Flows, toFund: number): void {
+// This week's taxes and spending, without paying anything yet. toFund is what goes to the national fund untaxed;
+// extra is spending decided elsewhere (regional pilots).
+export function budget(regions: readonly RegionState[], e: Economy, policy: Policy, f: Flows, toFund: number, extra = 0): void {
   e.revenue = perMille(f.labourIncome, policy.incomeTax) + perMille(f.capitalIncome - toFund, policy.capitalTax);
   let provision = 0;
   for (const r of regions) provision += r.needs.publicCost;
@@ -166,24 +171,29 @@ export function budget(regions: readonly RegionState[], e: Economy, policy: Poli
     f.population * policy.policing +
     provision +
     building +
+    f.adults * policy.ubi +
+    Math.floor((f.jobless * policy.purpose * PURPOSE_COST) / 1000) +
+    extra +
     yearly(e.debt, DEBT_INTEREST);
 }
 
 // One week of the economy: production, taxes, spending, the fund and wealth.
-export function runEconomy(regions: readonly RegionState[], e: Economy, policy: Policy): Flows {
-  const f = measure(regions, e);
+export function runEconomy(regions: readonly RegionState[], e: Economy, policy: Policy, extra = 0): Flows {
+  const f = measure(regions, e, policy.workweek);
   e.output = f.output;
   e.labourIncome = f.labourIncome;
   e.capitalIncome = f.capitalIncome;
   e.priceLevel = priceLevel(f.goodsAdoption);
 
   const toFund = perMille(f.capitalIncome, policy.fundShare);
-  e.fund += toFund + yearly(e.fund, FUND_RETURN);
+  const toBudget = perMille(toFund, policy.fundToBudget);
+  e.fund += toFund - toBudget + yearly(e.fund, FUND_RETURN);
   const owed = policy.dividend * f.adults;
   e.paid = owed > 0 && e.fund >= owed ? policy.dividend : 0;
   e.fund -= e.paid * f.adults;
 
-  budget(regions, e, policy, f, toFund);
+  budget(regions, e, policy, f, toFund, extra);
+  e.revenue += toBudget;
   e.debt = Math.max(0, e.debt + e.spending - e.revenue);
 
   const ownersKeep = f.capitalIncome - toFund - perMille(f.capitalIncome - toFund, policy.capitalTax);
@@ -198,9 +208,10 @@ export function labourShare(e: Economy): number {
   return e.output > 0 ? Math.floor((e.labourIncome * 1000) / e.output) : 0;
 }
 
-// Owners' share of all private wealth, per mille: the measure of concentration.
+// Owners' share of all wealth, per mille: the measure of concentration. The national fund belongs to
+// everyone, so it counts against the owners' share.
 export function ownerShare(e: Economy): number {
-  const total = e.ownerWealth + e.householdWealth;
+  const total = e.ownerWealth + e.householdWealth + e.fund;
   return total > 0 ? Math.floor((e.ownerWealth * 1000) / total) : 0;
 }
 

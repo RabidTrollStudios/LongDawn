@@ -15,11 +15,13 @@
     "test:e2e": "playwright test",
     "test:e2e:update": "playwright test --update-snapshots",
     "desktop": "npm run build && electron .",
-    "desktop:install": "node node_modules/electron/install.js"
+    "desktop:install": "node node_modules/electron/install.js",
+    "generation": "tsx src/cli/generation.ts"
   },
   "devDependencies": {
     "@playwright/test": "~1.64.1",
     "@types/node": "^26.6.12",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
     "vitest": "^5.1.2"

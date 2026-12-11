@@ -39,8 +39,9 @@ export interface Politics {
   nextPolitician: number;
   influence: number;
   nextElection: number;
-  // Mood when the government took office, to judge it by.
+  // Mood and output when the government took office, to judge it by.
   moodAtElection: number;
+  outputAtElection: number;
   elections: number;
 }
 
@@ -65,6 +66,7 @@ export function startPolitics(rng: Rng): Politics {
     influence: 100,
     nextElection: TERM_WEEKS,
     moodAtElection: 0,
+    outputAtElection: 1000,
     elections: 0,
   };
 }
@@ -190,7 +192,8 @@ export function formGovernment(pol: Politics): number[] {
   return best;
 }
 
-export function holdElection(pol: Politics, regions: readonly RegionState[], govMood: number, mood: number): void {
+// govMood is how the government is judged (mood or output since it took office, by the nation's chosen measure).
+export function holdElection(pol: Politics, regions: readonly RegionState[], govMood: number, mood: number, output = 1000): void {
   const byRegion = takePoll(pol, regions, govMood);
   const perRegion = apportion(regions);
   pol.regionSeats = byRegion.map((v, r) => dHondt(perRegion[r], v));
@@ -198,6 +201,7 @@ export function holdElection(pol: Politics, regions: readonly RegionState[], gov
   pol.regionGov = byRegion.map((v) => v.indexOf(Math.max(...v)));
   pol.government = formGovernment(pol);
   pol.moodAtElection = mood;
+  pol.outputAtElection = output;
   pol.elections += 1;
 }
 
@@ -231,13 +235,16 @@ function weightedIdeal(regions: readonly RegionState[], pol: Politics, party: nu
   return weight > 0 ? sum.map((v) => Math.floor(v / weight)) : null;
 }
 
-// Once a year every party drifts toward what its own voters want; the player's party also leans
-// toward its leader's convictions.
+// Once a year every party drifts toward what its own voters want. The other parties are also pulled
+// back toward what they were founded on; the player's party leans toward its leader's convictions instead.
 export function driftPlatforms(pol: Politics, regions: readonly RegionState[]): void {
   pol.parties.forEach((ps, p) => {
     const ideal = weightedIdeal(regions, pol, p);
     if (!ideal) return;
-    for (let a = 0; a < AXIS_COUNT; a++) ps.platform[a] += Math.trunc((ideal[a] - ps.platform[a]) / (p === PLAYER ? 10 : 12));
+    for (let a = 0; a < AXIS_COUNT; a++) {
+      ps.platform[a] += Math.trunc((ideal[a] - ps.platform[a]) / (p === PLAYER ? 10 : 20));
+      if (p !== PLAYER) ps.platform[a] += Math.trunc((PARTIES[p].platform[a] - ps.platform[a]) / 8);
+    }
     if (p === PLAYER) {
       const leader = pol.politicians.find((x) => x.party === PLAYER && x.leader);
       if (leader) ps.platform[leader.axis] = clamp(ps.platform[leader.axis] + leader.lean * 25, -1000, 1000);

@@ -1,8 +1,24 @@
 // What the player's party can do with its influence, in or out of government.
 // Every action is applied between weeks, so a run with the same actions replays exactly.
+import { stake } from './advisor';
+import { lawById } from './laws';
+import {
+  available,
+  canPilot,
+  enact,
+  holdVote,
+  lawState,
+  PILOT_COST,
+  proposalCost,
+  repealLaw,
+  REPEAL_COST,
+  repealVote,
+  startPilot,
+} from './legislation';
 import { PARTIES, PLAYER } from './parties';
 import { REGIONS } from './regions';
-import type { World } from './world';
+import { nationTotals, regionTotals } from './stats';
+import { decide, type World } from './world';
 
 export interface ActionDef {
   id: string;
@@ -69,4 +85,57 @@ export function sway(world: World, party: number): Outcome {
   const ps = world.politics.parties[party];
   ps.relation = Math.min(1000, ps.relation + 120);
   return { ok: true, message: `${PARTIES[party].name} warms to New Dawn.` };
+}
+
+// Brings a law to a vote. In government it is a government bill and partners tend to hold together;
+// from opposition it is a private bill that needs wider goodwill.
+export function proposeLaw(world: World, id: string): Outcome {
+  const def = lawById(id);
+  const leg = world.legislation;
+  if (!def) return { ok: false, message: 'No such law.' };
+  if (!available(leg, def)) return { ok: false, message: lawState(leg, id) ? `${def.name} is already law.` : `${def.name} needs other laws first.` };
+  const fail = spend(world, proposalCost(world.politics, def));
+  if (fail) return fail;
+  const mood = nationTotals(world).mood;
+  const v = holdVote(world.politics, leg, def, 'player', world.tick);
+  if (v.passed) {
+    enact(leg, def, world.tick, mood);
+    stake(world, id);
+    world.politics.parties[PLAYER].recognition = Math.min(1000, world.politics.parties[PLAYER].recognition + 20);
+  }
+  note(world, `New Dawn brings ${def.name} to a vote: ${v.passed ? 'passed' : 'defeated'}, ${v.yes} to ${v.no}.`, v.passed ? 'good' : 'bad');
+  return { ok: v.passed, message: `${def.name} ${v.passed ? 'passes' : 'is defeated'}, ${v.yes} to ${v.no}.` };
+}
+
+// Only a government can repeal. Laws that have dug in are hard to shift.
+export function repealByPlayer(world: World, id: string): Outcome {
+  const def = lawById(id);
+  const leg = world.legislation;
+  if (!def || !lawState(leg, id)) return { ok: false, message: 'That is not law.' };
+  if (!world.politics.government.includes(PLAYER)) return { ok: false, message: 'Only a government can bring a repeal.' };
+  const fail = spend(world, REPEAL_COST);
+  if (fail) return fail;
+  const v = repealVote(world.politics, leg, def, world.tick);
+  if (v.passed) repealLaw(leg, id);
+  note(world, `New Dawn moves to repeal ${def.name}: ${v.passed ? 'repealed' : 'the law survives'}, ${v.yes} to ${v.no}.`);
+  return { ok: v.passed, message: `${def.name} ${v.passed ? 'is repealed' : 'survives'}, ${v.yes} to ${v.no}.` };
+}
+
+// A region New Dawn governs tries a law on its own, at national expense, and is judged after two years.
+export function pilotLaw(world: World, id: string, region: number): Outcome {
+  const def = lawById(id);
+  if (!def) return { ok: false, message: 'No such law.' };
+  const why = canPilot(world.politics, world.legislation, def, region);
+  if (why) return { ok: false, message: why };
+  const fail = spend(world, PILOT_COST);
+  if (fail) return fail;
+  startPilot(world.legislation, def, region, world.tick, regionTotals(world.regions[region]).mood, nationTotals(world).mood);
+  note(world, `${REGIONS[region].name} begins a pilot of ${def.name}.`, 'good');
+  return { ok: true, message: `Piloting ${def.name} in ${REGIONS[region].name}.` };
+}
+
+// The cabinet's answer to the crisis waiting on it.
+export function respond(world: World, option: number): Outcome {
+  const ok = decide(world, option);
+  return ok ? { ok: true, message: 'The cabinet has decided.' } : { ok: false, message: 'Nothing is waiting on the cabinet.' };
 }
