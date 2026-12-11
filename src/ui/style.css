@@ -78,3 +78,155 @@ aside {
   padding: 16px;
   color: var(--muted);
 }
+
+main {
+  min-height: 0;
+  min-width: 0;
+}
+
+aside {
+  overflow-y: auto;
+  min-height: 0;
+  color: var(--text);
+}
+
+aside section {
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+aside section:last-child {
+  border-bottom: none;
+}
+
+aside h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  color: var(--dawn);
+}
+
+aside h3 {
+  margin: 12px 0 6px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 0;
+}
+
+.row span {
+  color: var(--muted);
+}
+
+.meter {
+  height: 4px;
+  margin: 2px 0 6px;
+  background: var(--bg);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.meter span {
+  display: block;
+  height: 100%;
+  background: var(--dawn);
+}
+
+.overlays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.overlays button {
+  padding: 4px 10px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.overlays button.active {
+  border-color: var(--dawn);
+  color: var(--dawn);
+}
+
+.kind {
+  margin-top: -4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.problem {
+  margin: 8px 0 10px;
+  font-style: italic;
+  line-height: 1.4;
+  color: #c4c9d4;
+}
+
+.hint {
+  color: var(--muted);
+}
+
+.ages {
+  display: flex;
+  height: 10px;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.age-key {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.age-key li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.age-key i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.age-key b {
+  margin-left: auto;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.sectors {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.sectors th {
+  text-align: right;
+  font-weight: 500;
+  color: var(--muted);
+  padding: 2px 0;
+}
+
+.sectors td {
+  text-align: right;
+  padding: 2px 0;
+}
+
+.sectors th:first-child,
+.sectors td:first-child {
+  text-align: left;
+}
