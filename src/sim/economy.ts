@@ -21,6 +21,10 @@ const OWNER_SAVING = 300;
 const HOUSEHOLD_SAVING = 50;
 // Weekly cost of purpose programmes for each jobless person, at full strength.
 export const PURPOSE_COST = 240;
+// Land tax raised per person each week is the lever divided by this.
+const LAND_TAX_SCALE = 20;
+// The regions rural aid reaches (kept in step with world.ts).
+const RURAL_IDS = ['harrow', 'slate'];
 // How far fully automated goods production cuts the cost of living, per mille.
 const GOODS_DISCOUNT = 400;
 const GOODS_SECTORS = ['transport', 'retail', 'manufacturing', 'agriculture'];
@@ -161,13 +165,26 @@ function yearly(amount: number, rate: number): number {
 // This week's taxes and spending, without paying anything yet. toFund is what goes to the national fund untaxed;
 // extra is spending decided elsewhere (regional pilots).
 export function budget(regions: readonly RegionState[], e: Economy, policy: Policy, f: Flows, toFund: number, extra = 0): void {
-  e.revenue = perMille(f.labourIncome, policy.incomeTax) + perMille(f.capitalIncome - toFund, policy.capitalTax);
+  e.revenue =
+    perMille(f.labourIncome, policy.incomeTax) +
+    perMille(f.capitalIncome - toFund, policy.capitalTax) +
+    yearly(e.ownerWealth, policy.wealthTax) +
+    Math.floor((f.population * policy.landTax) / LAND_TAX_SCALE);
   let provision = 0;
-  for (const r of regions) provision += r.needs.publicCost;
+  let rural = 0;
+  regions.forEach((r, i) => {
+    provision += r.needs.publicCost;
+    if (RURAL_IDS.includes(REGIONS[i].id)) rural += r.children + r.retired + r.cohorts.reduce((a, c) => a + c.people, 0);
+  });
+  const guaranteed = Math.floor((f.jobless * policy.jobGuarantee) / 1000);
   const building = Math.floor((f.population * HOME_COST * policy.housingBuild) / 1000 / WEEKS_PER_YEAR);
   e.spending =
     f.retired * policy.pension +
-    f.jobless * policy.benefit +
+    (f.jobless - guaranteed) * policy.benefit +
+    guaranteed * policy.minWage +
+    rural * policy.ruralAid +
+    Math.floor((f.population * (policy.healthBuild * 2 + policy.transitBuild)) / 20) +
+    f.population * policy.gridBuild +
     f.population * policy.policing +
     provision +
     building +
@@ -194,6 +211,7 @@ export function runEconomy(regions: readonly RegionState[], e: Economy, policy: 
 
   budget(regions, e, policy, f, toFund, extra);
   e.revenue += toBudget;
+  e.ownerWealth -= yearly(e.ownerWealth, policy.wealthTax);
   e.debt = Math.max(0, e.debt + e.spending - e.revenue);
 
   const ownersKeep = f.capitalIncome - toFund - perMille(f.capitalIncome - toFund, policy.capitalTax);

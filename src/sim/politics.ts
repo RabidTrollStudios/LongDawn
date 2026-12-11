@@ -43,6 +43,24 @@ export interface Politics {
   moodAtElection: number;
   outputAtElection: number;
   elections: number;
+  // A record, not read by the simulation: New Dawn's leaders over the years, and its weeks in government.
+  dawnLeaders: LeaderTerm[];
+  govWeeks: number;
+}
+
+export interface LeaderTerm {
+  name: string;
+  from: number;
+  to: number | null;
+}
+
+// Notes a change of New Dawn's leader in the record.
+export function recordLeader(pol: Politics, tick: number): void {
+  const leader = pol.politicians.find((x) => x.party === PLAYER && x.leader);
+  const last = pol.dawnLeaders[pol.dawnLeaders.length - 1];
+  if (!leader || (last && last.name === leader.name && last.to === null)) return;
+  if (last && last.to === null) last.to = tick;
+  pol.dawnLeaders.push({ name: leader.name, from: tick, to: null });
 }
 
 export interface VoterGroup {
@@ -68,6 +86,8 @@ export function startPolitics(rng: Rng): Politics {
     moodAtElection: 0,
     outputAtElection: 1000,
     elections: 0,
+    dawnLeaders: [],
+    govWeeks: 0,
   };
 }
 

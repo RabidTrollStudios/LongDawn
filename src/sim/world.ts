@@ -16,7 +16,7 @@ import {
   type Economy,
 } from './economy';
 import { earlyEnd, inCrisis, judge, type Verdict } from './endings';
-import { applyEffect, DECISION_WEEKS, EVENTS, governmentChoice, rollEvent, startEvents, type EventLog } from './events';
+import { DECISION_WEEKS, EVENTS, governmentChoice, rollEvent, settle, startEvents, type EventLog } from './events';
 import { SAMPLE_WEEKS, type History } from './history';
 import { adjustEmployment, adjustWages, retrain, WAGE_WEEKS } from './labour';
 import { lawById, LAWS } from './laws';
@@ -36,6 +36,7 @@ import {
   type Legislation,
 } from './legislation';
 import { settleMood, updateMood, type Living } from './mood';
+import type { Command } from './journal';
 import { HOME_COST, NEED_WEEKS, priceNeeds, updateNeeds } from './needs';
 import { PARTIES, PLAYER } from './parties';
 import { ageOneYear, createRegion, type RegionState } from './people';
@@ -46,6 +47,7 @@ import {
   influenceIncome,
   politicalYear,
   POLL_WEEKS,
+  recordLeader,
   settleRecognition,
   startPolitics,
   takePoll,
@@ -76,7 +78,9 @@ export interface World {
   // studies can switch them off to watch the economy alone.
   rules: Rules;
   verdict: Verdict | null;
-  // Not hashed: the advisor's notes, a record for the charts, and the news.
+  // Not hashed: every action the player has taken (for saving), the advisor's notes, a record for
+  // the charts, and the news.
+  journal: Command[];
   advisor: AdvisorState;
   history: History;
   news: NewsItem[];
@@ -87,15 +91,21 @@ export interface Rules {
   events: boolean;
 }
 
+export type NewsKind = 'law' | 'election' | 'crisis' | 'pilot' | 'people' | 'warning' | 'movement' | 'advisor';
+
 export interface NewsItem {
   tick: number;
   text: string;
   tone: 'good' | 'bad' | 'neutral';
+  kind: NewsKind;
 }
 
-export function say(world: World, text: string, tone: NewsItem['tone'] = 'neutral'): void {
-  world.news.push({ tick: world.tick, text, tone });
+export function say(world: World, text: string, tone: NewsItem['tone'] = 'neutral', kind: NewsKind = 'crisis'): void {
+  world.news.push({ tick: world.tick, text, tone, kind });
 }
+
+// Regions that rural aid reaches.
+export const RURAL: readonly string[] = ['harrow', 'slate'];
 
 export function policyIn(world: World, region: number): Policy {
   return regionPolicy(world.policy, world.legislation, region, world.tick);
@@ -113,6 +123,10 @@ export function livingIn(world: World, region: number): Living {
     ownerShare: ownerShare(world.economy),
     workweek: world.policy.workweek,
     purpose: p.purpose,
+    guarantee: p.jobGuarantee,
+    minWage: p.minWage,
+    voice: p.voice,
+    aid: RURAL.includes(REGIONS[region].id) ? p.ruralAid : Math.max(0, p.ruralAid - world.policy.ruralAid),
   };
 }
 
@@ -134,6 +148,7 @@ export function createWorld(seed: number, policy: Partial<Policy> = {}, rules: P
     strain: 0,
     rules: { agenda: true, events: true, ...rules },
     verdict: null,
+    journal: [],
     advisor: startAdvisor(),
     history: [],
     news: [],
@@ -142,6 +157,7 @@ export function createWorld(seed: number, policy: Partial<Policy> = {}, rules: P
   budget(regions, world.economy, world.policy, measure(regions, world.economy), 0);
   regions.forEach((r, i) => settleMood(r, livingIn(world, i)));
   holdElection(world.politics, regions, 0, nationTotals(world).mood);
+  recordLeader(world.politics, 0);
   record(world);
   return world;
 }
@@ -166,7 +182,7 @@ function checkNeeds(world: World): void {
   });
 }
 
-// What pilots cost the budget beyond national policy: payments and programmes in the pilot regions.
+// What pilots and regional laws cost the budget beyond national policy: payments and programmes in their regions.
 function pilotCost(world: World): number {
   const p = world.policy;
   let extra = 0;
@@ -181,6 +197,9 @@ function pilotCost(world: World): number {
     extra += Math.floor((jobless * Math.max(0, rp.purpose - p.purpose) * PURPOSE_COST) / 1000);
     extra += t.population * Math.max(0, rp.policing - p.policing);
     extra += Math.floor((t.population * HOME_COST * Math.max(0, rp.housingBuild - p.housingBuild)) / 1000 / WEEKS_PER_YEAR);
+    extra += Math.floor((jobless * Math.max(0, rp.jobGuarantee - p.jobGuarantee) * p.minWage) / 1000);
+    extra += Math.floor((t.population * Math.max(0, rp.healthBuild - p.healthBuild)) / 10);
+    extra += t.population * Math.max(0, rp.ruralAid - p.ruralAid);
   });
   return extra;
 }
@@ -203,6 +222,7 @@ function record(world: World): void {
     safety: t.safety,
     support: world.politics.poll[PLAYER],
     seats: world.politics.seats[PLAYER],
+    regionMood: world.regions.map((r) => regionTotals(r).mood),
   });
 }
 
@@ -244,6 +264,7 @@ function governmentScore(world: World, mood: number): number {
 function runPolitics(world: World): void {
   const pol = world.politics;
   pol.influence = Math.min(INFLUENCE_CAP, pol.influence + influenceIncome(pol));
+  if (pol.government.includes(PLAYER)) pol.govWeeks += 1;
   const mood = nationTotals(world).mood;
   const score = governmentScore(world, mood);
   if (world.tick % POLL_WEEKS === 0) {
@@ -255,8 +276,9 @@ function runPolitics(world: World): void {
       const party = PARTIES[d.politician.party].name;
       const role = d.politician.leader ? `leader of ${party}` : `of ${party}`;
       const why = d.reason === 'retired' ? 'retires' : d.reason === 'died' ? 'has died' : 'resigns in disgrace';
-      say(world, `${d.politician.name}, ${role}, ${why}.`, d.politician.party === PLAYER ? 'bad' : 'neutral');
+      say(world, `${d.politician.name}, ${role}, ${why}.`, d.politician.party === PLAYER ? 'bad' : 'neutral', 'people');
     }
+    recordLeader(pol, world.tick);
     entrench(world.legislation, mood, world.tick);
     // Governments led by other parties bring a law every other year.
     if (world.rules.agenda && (world.tick / WEEKS_PER_YEAR) % 2 === 0) governmentYear(world, mood);
@@ -267,9 +289,9 @@ function runPolitics(world: World): void {
     pol.nextElection += TERM_WEEKS;
     const gov = pol.government.map((p) => PARTIES[p].name).join(', ');
     const seats = pol.seats[PLAYER];
-    say(world, `Election: New Dawn wins ${seats} seat${seats === 1 ? '' : 's'} (was ${before}). Government: ${gov}.`, seats > before ? 'good' : seats < before ? 'bad' : 'neutral');
+    say(world, `Election: New Dawn wins ${seats} seat${seats === 1 ? '' : 's'} (was ${before}). Government: ${gov}.`, seats > before ? 'good' : seats < before ? 'bad' : 'neutral', 'election');
     for (const x of dropLostPilots(world.legislation, pol)) {
-      say(world, `The ${lawById(x.law)?.name} pilot in ${REGIONS[x.region].name} ends: New Dawn no longer governs there.`, 'bad');
+      say(world, `The ${lawById(x.law)?.name} pilot in ${REGIONS[x.region].name} ends: New Dawn no longer governs there.`, 'bad', 'pilot');
     }
   }
 }
@@ -283,7 +305,7 @@ function governmentYear(world: World, mood: number): void {
   if (item.repeal) {
     const v = repealVote(pol, world.legislation, item.def, world.tick);
     if (v.passed) repealLaw(world.legislation, item.def.id);
-    say(world, `${head} moves to repeal ${item.def.name}: ${v.passed ? 'repealed' : 'the law survives'} (${v.yes} to ${v.no}).`, v.passed ? 'bad' : 'good');
+    say(world, `${head} moves to repeal ${item.def.name}: ${v.passed ? 'repealed' : 'the law survives'} (${v.yes} to ${v.no}).`, v.passed ? 'bad' : 'good', 'law');
     return;
   }
   const v = holdVote(pol, world.legislation, item.def, 'government', world.tick);
@@ -291,7 +313,7 @@ function governmentYear(world: World, mood: number): void {
     enact(world.legislation, item.def, world.tick, mood);
     stake(world, item.def.id);
   }
-  say(world, `The government brings ${item.def.name}: ${v.passed ? 'passed' : 'defeated'} (${v.yes} to ${v.no}).`);
+  say(world, `The government brings ${item.def.name}: ${v.passed ? 'passed' : 'defeated'} (${v.yes} to ${v.no}).`, 'neutral', 'law');
 }
 
 // Every four weeks: pilots are judged, the advisor's record is checked, events happen, and the
@@ -304,12 +326,12 @@ function monthly(world: World): void {
     const where = REGIONS[r.pilot.region].name;
     if (r.lift >= 15) {
       world.politics.parties[PLAYER].recognition = Math.min(1000, world.politics.parties[PLAYER].recognition + 40);
-      say(world, `The ${name} pilot in ${where} is a success: mood there is up ${Math.round(r.lift / 10)} points on the rest of the country.`, 'good');
-    } else if (r.lift <= -15) say(world, `The ${name} pilot in ${where} disappoints.`, 'bad');
-    else say(world, `The ${name} pilot in ${where} makes little difference either way.`);
+      say(world, `The ${name} pilot in ${where} is a success: mood there is up ${Math.round(r.lift / 10)} points on the rest of the country.`, 'good', 'pilot');
+    } else if (r.lift <= -15) say(world, `The ${name} pilot in ${where} disappoints.`, 'bad', 'pilot');
+    else say(world, `The ${name} pilot in ${where} makes little difference either way.`, 'neutral', 'pilot');
   }
   for (const c of checkPredictions(world)) {
-    say(world, `Four years on, the advisor's forecast for ${lawById(c.prediction.law)?.name} ${c.hit ? 'held up' : 'was wrong'}.`, c.hit ? 'good' : 'bad');
+    say(world, `Four years on, the advisor's forecast for ${lawById(c.prediction.law)?.name} ${c.hit ? 'held up' : 'was wrong'}.`, c.hit ? 'good' : 'bad', 'advisor');
   }
   const pending = world.events.pending;
   if (pending && world.tick - pending.tick >= DECISION_WEEKS) {
@@ -323,7 +345,7 @@ function monthly(world: World): void {
         say(world, `${EVENTS[i].title}. The cabinet must respond.`, 'bad');
       } else {
         const choice = governmentChoice(world, i, governmentHead(world.politics));
-        applyEffect(world, EVENTS[i].options[choice].effect);
+        settle(world, i, choice);
         say(world, `${EVENTS[i].title}. ${EVENTS[i].options[choice].result}`);
       }
     }
@@ -340,7 +362,7 @@ function warnDebt(world: World): void {
   const before = world.history.length > 0 ? world.history[world.history.length - 1].debtRatio : 0;
   for (const line of [1200, 1800, 2200]) {
     if (before < line && d >= line) {
-      say(world, `Public debt passes ${line / 10}% of a year's output. Lenders are nervous${line >= 2200 ? '; the state is close to default' : ''}.`, 'bad');
+      say(world, `Public debt passes ${line / 10}% of a year's output. Lenders are nervous${line >= 2200 ? '; the state is close to default' : ''}.`, 'bad', 'warning');
     }
   }
 }
@@ -352,7 +374,7 @@ export function decide(world: World, option: number): boolean {
   const ev = EVENTS[pending.event];
   const o = ev.options[option];
   if (!o) return false;
-  applyEffect(world, o.effect);
+  settle(world, pending.event, option);
   world.events.pending = null;
   say(world, `${ev.title}: ${o.result}`);
   return true;
@@ -400,6 +422,7 @@ export function hashWorld(world: World): number {
   for (const x of leg.pilots) for (const v of [LAWS.findIndex((d) => d.id === x.law), x.region, x.started, x.judged ? 1 : 0]) mix(v);
   for (const v of leg.evidence) mix(v);
   for (const v of world.events.last) mix(v);
+  for (const v of world.events.chosen) mix(v + 1);
   mix(world.events.pending ? world.events.pending.event + 1 : 0);
   mix(world.strain);
   return h;

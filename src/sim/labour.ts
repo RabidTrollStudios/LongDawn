@@ -105,7 +105,8 @@ export function adjustWages(region: RegionState, policy: Policy): void {
     if (people <= 0) continue;
     const employed = cs.reduce((a, c) => a + c.employed, 0);
     const jobless = Math.floor(((people - employed) * 1000) / people);
-    const yearly = clamp(STEADY_JOBLESS - jobless, -WAGE_STEP_MAX, WAGE_STEP_MAX);
+    // Workers with seats on the board win a little more every year, slack or not.
+    const yearly = clamp(STEADY_JOBLESS - jobless + Math.floor(policy.codetermination / 20), -WAGE_STEP_MAX, WAGE_STEP_MAX);
     for (const c of cs) {
       const change = Math.trunc((c.wage * yearly) / 1000 / (WEEKS_PER_YEAR / WAGE_WEEKS));
       c.wage = Math.max(policy.minWage, c.wage + change);

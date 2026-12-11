@@ -18,6 +18,8 @@ export interface Sample {
   // The player's share of the vote, per mille, and seats.
   support: number;
   seats: number;
+  // Mood in each region, in REGIONS order.
+  regionMood: number[];
 }
 
 export type History = Sample[];

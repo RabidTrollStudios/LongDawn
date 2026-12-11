@@ -1,6 +1,7 @@
 // The Politics tab: the chamber, the parties, the government, and the player's own movement.
 import { WEEKS_PER_YEAR } from '../sim/clock';
 import { ACTIONS } from '../sim/actions';
+import { EVENTS } from '../sim/events';
 import { AXES, PARTIES, PLAYER } from '../sim/parties';
 import { influenceIncome, MAJORITY, SEATS } from '../sim/politics';
 import { REGIONS } from '../sim/regions';
@@ -128,6 +129,16 @@ export function politicsTab(world: World, region: number): string {
   </section>`;
 }
 
+// Every crisis so far, with the answer given the last time it came up.
+function crisesAnswered(world: World): string {
+  const rows = EVENTS.map((e, i) => ({ e, i, when: world.events.last[i], choice: world.events.chosen[i] }))
+    .filter((x) => x.choice >= 0)
+    .sort((a, b) => b.when - a.when)
+    .map((x) => `<li><span>Y${Math.floor(x.when / WEEKS_PER_YEAR) + 1}</span><b>${escapeHtml(x.e.title)}</b>: ${escapeHtml(x.e.options[x.choice].label)}</li>`)
+    .join('');
+  return rows ? `<h3>Crises and the answers given</h3><ul class="news" data-testid="crises-answered">${rows}</ul>` : '';
+}
+
 export function newsTab(world: World): string {
   const items = world.news
     .slice(-60)
@@ -138,5 +149,5 @@ export function newsTab(world: World): string {
       return `<li class="${n.tone}"><span>Y${year} W${week}</span>${escapeHtml(n.text)}</li>`;
     })
     .join('');
-  return `<section data-testid="news-panel"><h2>News</h2><ul class="news">${items || '<li>Nothing yet.</li>'}</ul></section>`;
+  return `<section data-testid="news-panel"><h2>News</h2><ul class="news">${items || '<li>Nothing yet.</li>'}</ul>${crisesAnswered(world)}</section>`;
 }

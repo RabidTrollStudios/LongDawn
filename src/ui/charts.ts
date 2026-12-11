@@ -1,6 +1,7 @@
 // Small trend charts drawn as inline SVG from the sim's history.
 import { WEEKS_PER_YEAR } from '../sim/clock';
 import type { History, Sample } from '../sim/history';
+import { REGIONS } from '../sim/regions';
 import { fmtIndex, fmtPct, fmtScore } from './format';
 
 export interface Trend {
@@ -47,6 +48,17 @@ export function sparkline(history: History, trend: Trend): string {
     <polyline points="${pts}" fill="none" stroke="${trend.colour}" stroke-width="1.6" stroke-linejoin="round"/>
     <circle cx="${x}" cy="${y(trend.value(now), trend.lo, trend.hi)}" r="2.4" fill="${trend.colour}"/>
   </svg>`;
+}
+
+const REGION_COLOURS = ['#9fc3ea', '#e8c46a', '#e07a6a', '#7fb3d5', '#c9a0dc', '#a8b8d0', '#9bd1a5'];
+
+// Mood in each region over the generation, one small chart each.
+export function regionTrends(history: History): string {
+  return REGIONS.map((r, i) => {
+    const t: Trend = { id: `mood-${r.id}`, name: r.name, colour: REGION_COLOURS[i], lo: 0, hi: 1000, value: (s) => s.regionMood[i] ?? 0, format: fmtScore };
+    const now = history[history.length - 1];
+    return `<div class="trend"><div class="row"><span>${r.name}</span><b>${t.format(t.value(now))}</b></div>${sparkline(history, t)}</div>`;
+  }).join('');
 }
 
 export function trendsBlock(history: History): string {

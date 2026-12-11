@@ -110,7 +110,7 @@ describe('mood', () => {
     expect(incomeMood(0, 900)).toBe(200);
   });
 
-  const bare: Living = { incomeTax: 0, benefit: 0, pension: 0, dividend: 0, ownerShare: FAIR_SHARE, workweek: 1000, purpose: 0 };
+  const bare: Living = { incomeTax: 0, benefit: 0, pension: 0, dividend: 0, ownerShare: FAIR_SHARE, workweek: 1000, purpose: 0, guarantee: 0, minWage: 0, voice: 0, aid: 0 };
 
   it('weighs the jobless into a cohort target', () => {
     const cost = 800;

@@ -31,6 +31,7 @@ export interface Vote {
   tick: number;
   law: string;
   repeal: boolean;
+  sponsor: 'government' | 'player';
   yes: number;
   no: number;
   passed: boolean;
@@ -80,6 +81,7 @@ export function available(leg: Legislation, def: LawDef): boolean {
 
 function applyLaw(p: Policy, def: LawDef): void {
   Object.assign(p, def.set);
+  for (const [k, v] of Object.entries(def.add ?? {})) p[k as keyof Policy] += v;
 }
 
 // The policy in force: the base, then every law in effect in the order passed.
@@ -87,20 +89,23 @@ export function derivePolicy(base: Policy, leg: Legislation, tick: number): Poli
   const p = { ...base };
   for (const l of leg.laws) {
     const def = lawById(l.id);
-    if (def && l.effective <= tick) applyLaw(p, def);
+    if (def && !def.region && l.effective <= tick) applyLaw(p, def);
   }
   return p;
 }
 
-// The policy in force in one region: the nation's, plus any pilots running there.
+// The policy in force in one region: the nation's, plus any pilots running there and any law passed
+// for that region alone.
 export function regionPolicy(national: Policy, leg: Legislation, region: number, tick: number): Policy {
   const pilots = leg.pilots.filter((x) => x.region === region && x.started <= tick);
-  if (pilots.length === 0) return national;
+  const local = leg.laws.filter((l) => l.effective <= tick && lawById(l.id)?.region === REGIONS[region].id);
+  if (pilots.length === 0 && local.length === 0) return national;
   const p = { ...national };
   for (const x of pilots) {
     const def = lawById(x.law);
     if (def) applyLaw(p, def);
   }
+  for (const l of local) applyLaw(p, lawById(l.id)!);
   return p;
 }
 
@@ -123,7 +128,7 @@ export function partyBacks(pol: Politics, leg: Legislation, party: number, def: 
 export function holdVote(pol: Politics, leg: Legislation, def: LawDef, sponsor: 'government' | 'player', tick: number): Vote {
   const ayes = PARTIES.map((_, p) => partyBacks(pol, leg, p, def, sponsor));
   const yes = ayes.reduce((a, aye, p) => a + (aye ? pol.seats[p] : 0), 0);
-  const vote = { tick, law: def.id, repeal: false, yes, no: 200 - yes, passed: yes >= MAJORITY, ayes };
+  const vote: Vote = { tick, law: def.id, repeal: false, sponsor, yes, no: 200 - yes, passed: yes >= MAJORITY, ayes };
   leg.votes.push(vote);
   return vote;
 }
@@ -143,11 +148,11 @@ export function repealLaw(leg: Legislation, id: string): void {
 }
 
 // A repeal passes if enough seats belong to parties that dislike the law more than it has dug in.
-export function repealVote(pol: Politics, leg: Legislation, def: LawDef, tick: number): Vote {
+export function repealVote(pol: Politics, leg: Legislation, def: LawDef, tick: number, sponsor: Vote['sponsor'] = 'government'): Vote {
   const dug = lawState(leg, def.id)?.entrenchment ?? 0;
   const ayes = PARTIES.map((_, p) => distance(def.position, pol.parties[p].platform) > 600 + Math.floor(dug / 2));
   const yes = ayes.reduce((a, aye, p) => a + (aye ? pol.seats[p] : 0), 0);
-  const vote = { tick, law: def.id, repeal: true, yes, no: 200 - yes, passed: yes >= MAJORITY, ayes };
+  const vote: Vote = { tick, law: def.id, repeal: true, sponsor, yes, no: 200 - yes, passed: yes >= MAJORITY, ayes };
   leg.votes.push(vote);
   return vote;
 }

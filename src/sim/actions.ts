@@ -18,7 +18,7 @@ import {
 import { PARTIES, PLAYER } from './parties';
 import { REGIONS } from './regions';
 import { nationTotals, regionTotals } from './stats';
-import { decide, type World } from './world';
+import { decide, type NewsKind, type World } from './world';
 
 export interface ActionDef {
   id: string;
@@ -39,8 +39,8 @@ export interface Outcome {
   message: string;
 }
 
-export function note(world: World, text: string, tone: 'good' | 'bad' | 'neutral' = 'neutral'): void {
-  world.news.push({ tick: world.tick, text, tone });
+export function note(world: World, text: string, tone: 'good' | 'bad' | 'neutral' = 'neutral', kind: NewsKind = 'movement'): void {
+  world.news.push({ tick: world.tick, text, tone, kind });
 }
 
 function spend(world: World, cost: number): Outcome | null {
@@ -50,6 +50,7 @@ function spend(world: World, cost: number): Outcome | null {
 }
 
 export function campaign(world: World, region: number): Outcome {
+  world.journal.push({ t: world.tick, a: 'campaign', region });
   if (region < 0 || region >= REGIONS.length) return { ok: false, message: 'Choose a region first.' };
   const fail = spend(world, ACTIONS.campaign.cost);
   if (fail) return fail;
@@ -61,6 +62,7 @@ export function campaign(world: World, region: number): Outcome {
 }
 
 export function mediaPush(world: World): Outcome {
+  world.journal.push({ t: world.tick, a: 'media' });
   const fail = spend(world, ACTIONS.media.cost);
   if (fail) return fail;
   const p = world.politics.parties[PLAYER];
@@ -70,6 +72,7 @@ export function mediaPush(world: World): Outcome {
 }
 
 export function groom(world: World, politicianId: number): Outcome {
+  world.journal.push({ t: world.tick, a: 'groom', id: politicianId });
   const who = world.politics.politicians.find((p) => p.id === politicianId && p.party === PLAYER);
   if (!who) return { ok: false, message: 'Only your own people can be put forward.' };
   const fail = spend(world, ACTIONS.groom.cost);
@@ -79,6 +82,7 @@ export function groom(world: World, politicianId: number): Outcome {
 }
 
 export function sway(world: World, party: number): Outcome {
+  world.journal.push({ t: world.tick, a: 'sway', party });
   if (party === PLAYER || party < 0 || party >= PARTIES.length) return { ok: false, message: 'Choose another party.' };
   const fail = spend(world, ACTIONS.sway.cost);
   if (fail) return fail;
@@ -90,6 +94,7 @@ export function sway(world: World, party: number): Outcome {
 // Brings a law to a vote. In government it is a government bill and partners tend to hold together;
 // from opposition it is a private bill that needs wider goodwill.
 export function proposeLaw(world: World, id: string): Outcome {
+  world.journal.push({ t: world.tick, a: 'propose', law: id });
   const def = lawById(id);
   const leg = world.legislation;
   if (!def) return { ok: false, message: 'No such law.' };
@@ -103,26 +108,28 @@ export function proposeLaw(world: World, id: string): Outcome {
     stake(world, id);
     world.politics.parties[PLAYER].recognition = Math.min(1000, world.politics.parties[PLAYER].recognition + 20);
   }
-  note(world, `New Dawn brings ${def.name} to a vote: ${v.passed ? 'passed' : 'defeated'}, ${v.yes} to ${v.no}.`, v.passed ? 'good' : 'bad');
+  note(world, `New Dawn brings ${def.name} to a vote: ${v.passed ? 'passed' : 'defeated'}, ${v.yes} to ${v.no}.`, v.passed ? 'good' : 'bad', 'law');
   return { ok: v.passed, message: `${def.name} ${v.passed ? 'passes' : 'is defeated'}, ${v.yes} to ${v.no}.` };
 }
 
 // Only a government can repeal. Laws that have dug in are hard to shift.
 export function repealByPlayer(world: World, id: string): Outcome {
+  world.journal.push({ t: world.tick, a: 'repeal', law: id });
   const def = lawById(id);
   const leg = world.legislation;
   if (!def || !lawState(leg, id)) return { ok: false, message: 'That is not law.' };
   if (!world.politics.government.includes(PLAYER)) return { ok: false, message: 'Only a government can bring a repeal.' };
   const fail = spend(world, REPEAL_COST);
   if (fail) return fail;
-  const v = repealVote(world.politics, leg, def, world.tick);
+  const v = repealVote(world.politics, leg, def, world.tick, 'player');
   if (v.passed) repealLaw(leg, id);
-  note(world, `New Dawn moves to repeal ${def.name}: ${v.passed ? 'repealed' : 'the law survives'}, ${v.yes} to ${v.no}.`);
+  note(world, `New Dawn moves to repeal ${def.name}: ${v.passed ? 'repealed' : 'the law survives'}, ${v.yes} to ${v.no}.`, 'neutral', 'law');
   return { ok: v.passed, message: `${def.name} ${v.passed ? 'is repealed' : 'survives'}, ${v.yes} to ${v.no}.` };
 }
 
 // A region New Dawn governs tries a law on its own, at national expense, and is judged after two years.
 export function pilotLaw(world: World, id: string, region: number): Outcome {
+  world.journal.push({ t: world.tick, a: 'pilot', law: id, region });
   const def = lawById(id);
   if (!def) return { ok: false, message: 'No such law.' };
   const why = canPilot(world.politics, world.legislation, def, region);
@@ -130,12 +137,13 @@ export function pilotLaw(world: World, id: string, region: number): Outcome {
   const fail = spend(world, PILOT_COST);
   if (fail) return fail;
   startPilot(world.legislation, def, region, world.tick, regionTotals(world.regions[region]).mood, nationTotals(world).mood);
-  note(world, `${REGIONS[region].name} begins a pilot of ${def.name}.`, 'good');
+  note(world, `${REGIONS[region].name} begins a pilot of ${def.name}.`, 'good', 'pilot');
   return { ok: true, message: `Piloting ${def.name} in ${REGIONS[region].name}.` };
 }
 
 // The cabinet's answer to the crisis waiting on it.
 export function respond(world: World, option: number): Outcome {
+  world.journal.push({ t: world.tick, a: 'respond', option });
   const ok = decide(world, option);
   return ok ? { ok: true, message: 'The cabinet has decided.' } : { ok: false, message: 'Nothing is waiting on the cabinet.' };
 }

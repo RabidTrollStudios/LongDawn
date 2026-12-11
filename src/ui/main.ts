@@ -6,11 +6,13 @@ import { nationTotals, regionTotals } from '../sim/stats';
 import { POLICY_KEYS, type Policy } from '../sim/policy';
 import { advance, createWorld, hashWorld, isOver, step, type World } from '../sim/world';
 import { campaign, groom, mediaPush, pilotLaw, proposeLaw, repealByPlayer, respond, sway, type Outcome } from '../sim/actions';
-import { ADVISOR_NAME, forecast } from '../sim/advisor';
+import { ADVISOR_NAME } from '../sim/advisor';
 import { autopilot } from '../sim/autopilot';
 import { outputIndex } from '../sim/economy';
 import { lawById } from '../sim/laws';
-import { endingScreen, eventModal } from './lawsView';
+import { END_TABS, endingScreen, eventModal, type EndTab } from './lawsView';
+import { perform, restore, type Save } from '../sim/journal';
+import { deleteSave, importText, readSaves, saveTo, savesPanel, SLOTS, type Slot } from './saves';
 import { PLAYER } from '../sim/parties';
 import { renderDashboard, TABS, type Tab } from './dashboard';
 import { weeksToElection } from './politicsView';
@@ -23,14 +25,14 @@ type Speed = (typeof SPEEDS)[number];
 const MS_PER_TICK = 4000;
 
 const params = new URLSearchParams(location.search);
-const seed = Number(params.get('seed') ?? 1) >>> 0;
+let seed = Number(params.get('seed') ?? 1) >>> 0;
 // Any policy lever can be set from the address for testing, e.g. ?pace=1500&dividend=100.
 const policy: Partial<Policy> = {};
 for (const k of POLICY_KEYS) {
   const v = params.get(k);
   if (v !== null && Number.isFinite(Number(v))) policy[k] = Math.floor(Number(v));
 }
-const world: World = createWorld(seed, policy);
+let world: World = createWorld(seed, policy);
 advance(world, Number(params.get('tick') ?? 0));
 let speed: Speed = toSpeed(Number(params.get('speed') ?? 0));
 let overlay: Overlay = overlayById(params.get('overlay'));
@@ -92,10 +94,66 @@ modalEl.addEventListener('click', (e) => {
   if (r) {
     toast(respond(world, Number(r.dataset.respond)));
     render();
+  } else if (target.closest('[data-endtab]')) {
+    const t = target.closest<HTMLElement>('[data-endtab]')!.dataset.endtab ?? '';
+    endTab = (END_TABS as readonly string[]).includes(t) ? (t as EndTab) : 'story';
+    render();
   } else if (target.closest('[data-new]')) {
     location.search = `?seed=${(seed % 999) + 1}`;
+  } else {
+    savesClick(target);
   }
 });
+
+const savesEl = document.querySelector<HTMLButtonElement>('[data-testid="saves"]')!;
+let savesOpen = false;
+let endTab: EndTab = 'story';
+savesEl.addEventListener('click', () => {
+  savesOpen = !savesOpen;
+  if (savesOpen) speed = 0;
+  render();
+});
+
+function toSlot(s: string | undefined): Slot | null {
+  return (SLOTS as readonly string[]).includes(s ?? '') ? (s as Slot) : null;
+}
+
+function savesClick(target: HTMLElement): void {
+  const b = target.closest<HTMLButtonElement>('button');
+  if (!b) return;
+  const d = b.dataset;
+  if (d.close) savesOpen = false;
+  else if (toSlot(d.save)) {
+    saveTo(toSlot(d.save)!, world);
+    toast({ ok: true, message: `Saved to slot ${d.save}.` });
+  } else if (toSlot(d.delete)) deleteSave(toSlot(d.delete)!);
+  else if (toSlot(d.load)) {
+    const entry = readSaves()[toSlot(d.load)!];
+    if (entry) load(entry.save);
+  } else if (d.import) {
+    const text = modalEl.querySelector<HTMLTextAreaElement>('[data-testid="save-text"]')!.value;
+    const save = importText(text);
+    if (save) load(save);
+    else toast({ ok: false, message: 'That text is not a saved game.' });
+  } else return;
+  modalEl.dataset.html = '';
+  render();
+}
+
+// Replaces the running game with a saved one, rebuilt by replaying it.
+function load(save: Save): void {
+  const r = restore(save);
+  if (!r.world) {
+    toast({ ok: false, message: r.error ?? 'Could not load.' });
+    return;
+  }
+  world = r.world;
+  seed = world.seed;
+  elections = world.politics.elections;
+  speed = 0;
+  savesOpen = false;
+  toast({ ok: true, message: `Loaded year ${Math.floor(world.tick / 52) + 1} of seed ${seed}.` });
+}
 
 autoEl.addEventListener('click', () => {
   auto = !auto;
@@ -108,8 +166,8 @@ function law(b: HTMLButtonElement): Outcome {
   if (b.dataset.law === 'repeal') return repealByPlayer(world, id);
   if (b.dataset.law === 'pilot') return pilotLaw(world, id, Number(b.dataset.region));
   if (b.dataset.law === 'ask') {
-    const f = forecast(world, id);
-    return f ? { ok: true, message: `${ADVISOR_NAME} has modelled ${lawById(id)?.name}.` } : { ok: false, message: 'Nothing to forecast.' };
+    const o = perform(world, { t: world.tick, a: 'ask', law: id });
+    return o.ok ? { ok: true, message: `${ADVISOR_NAME} has modelled ${lawById(id)?.name}.` } : o;
   }
   return { ok: false, message: 'Nothing to do.' };
 }
@@ -185,9 +243,9 @@ function render(): void {
   drawNation();
 }
 
-// The modal shows the crisis waiting on the cabinet, or the ending.
+// The modal shows the saved games when asked for, else the ending, else the crisis waiting on the cabinet.
 function renderModal(): void {
-  const html = world.verdict ? endingScreen(world, world.verdict) : eventModal(world);
+  const html = savesOpen ? savesPanel(world) : world.verdict ? endingScreen(world, world.verdict, endTab) : eventModal(world);
   if (html !== modalEl.dataset.html) {
     modalEl.innerHTML = html;
     modalEl.dataset.html = html;
@@ -225,6 +283,7 @@ function frame(now: number): void {
       carry -= MS_PER_TICK;
       step(world);
       if (auto && world.tick % 4 === 0) autopilot(world);
+      if (world.tick % 52 === 0) saveTo('auto', world);
       stepped = true;
     }
     if (world.events.pending && !auto && !waiting) {

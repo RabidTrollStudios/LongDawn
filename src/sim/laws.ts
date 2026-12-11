@@ -3,7 +3,7 @@
 // it on its own. A law takes effect after a delay; laws passed later override earlier ones.
 import type { Policy } from './policy';
 
-export type LawCategory = 'Money' | 'Work' | 'Needs' | 'Machines' | 'Democracy';
+export type LawCategory = 'Money' | 'Work' | 'Needs' | 'Machines' | 'Democracy' | 'Regions';
 
 export interface LawDef {
   id: string;
@@ -13,6 +13,8 @@ export interface LawDef {
   // On the axes: ownership, automation pace, provision (-1000 to 1000).
   position: readonly [number, number, number];
   set: Partial<Policy>;
+  // Levers this law adds to rather than sets, so several laws can build on each other.
+  add?: Partial<Policy>;
   // Weeks from passing to taking effect.
   delay: number;
   // A region governed by the player's party can pilot it alone.
@@ -22,6 +24,8 @@ export interface LawDef {
   replaces?: readonly string[];
   // Laws that raise money or cut spending, which governments reach for when debt is high.
   fiscal?: 'raise' | 'cut';
+  // A law for one region: passed by the national parliament, in force only there.
+  region?: string;
 }
 
 export const LAWS: readonly LawDef[] = [
@@ -184,6 +188,141 @@ export const LAWS: readonly LawDef[] = [
     id: 'wellbeing_measure', name: 'Measure wellbeing', category: 'Democracy', delay: 13, pilot: false,
     blurb: 'Judge governments by how people live, not by how much is made.',
     position: [200, 0, 300], set: { measure: 1 },
+  },
+  {
+    id: 'wealth_tax', name: 'Wealth tax', category: 'Money', delay: 52, pilot: false,
+    blurb: 'Two per cent a year on the largest fortunes, most of them made by machines.',
+    position: [600, 0, 400], set: {}, add: { wealthTax: 20 }, fiscal: 'raise',
+  },
+  {
+    id: 'inheritance_tax', name: 'Inheritance tax', category: 'Money', delay: 52, pilot: false,
+    blurb: 'Great fortunes pay their way when they pass to the next generation.',
+    position: [500, 0, 300], set: {}, add: { wealthTax: 10 }, requires: ['wealth_tax'], fiscal: 'raise',
+  },
+  {
+    id: 'land_tax', name: 'Land value tax', category: 'Money', delay: 52, pilot: false,
+    blurb: 'Tax land, not work: holding homes empty for profit stops paying.',
+    position: [300, 100, 300], set: { landTax: 300 }, fiscal: 'raise',
+  },
+  {
+    id: 'data_dividend', name: 'Data dividend', category: 'Money', delay: 26, pilot: true,
+    blurb: 'The machines learned from everyone\'s lives; everyone gets a small weekly share of what that earns.',
+    position: [400, 400, 500], set: {}, add: { ubi: 40, capitalTax: 20 },
+  },
+  {
+    id: 'job_guarantee', name: 'Job guarantee', category: 'Work', delay: 52, pilot: true,
+    blurb: 'Paid public work at the minimum wage for most who want it: parks, care, repair, teaching.',
+    position: [400, -200, 500], set: { jobGuarantee: 600 },
+  },
+  {
+    id: 'full_guarantee', name: 'Full job guarantee', category: 'Work', delay: 52, pilot: true,
+    blurb: 'A public job for everyone who wants one.',
+    position: [500, -300, 600], set: { jobGuarantee: 1000 }, requires: ['job_guarantee'],
+  },
+  {
+    id: 'codetermination', name: 'Workers on the board', category: 'Work', delay: 52, pilot: false,
+    blurb: 'A third of every large firm\'s board elected by its workers.',
+    position: [500, -100, 300], set: { codetermination: 300 },
+  },
+  {
+    id: 'profit_sharing', name: 'Profit sharing', category: 'Work', delay: 52, pilot: false,
+    blurb: 'Half the board, and a share of the profits, for the people who still work there.',
+    position: [700, 0, 400], set: { codetermination: 600 }, requires: ['codetermination'],
+  },
+  {
+    id: 'sabbaticals', name: 'Sabbatical rights', category: 'Work', delay: 26, pilot: false,
+    blurb: 'A paid year off every decade, to learn, make or care.',
+    position: [300, 100, 400], set: {}, add: { purpose: 150, workweek: -50 },
+  },
+  {
+    id: 'lifelong_learning', name: 'Lifelong learning', category: 'Work', delay: 26, pilot: true,
+    blurb: 'Free study at any age, with a living grant, for anyone.',
+    position: [200, 300, 400], set: { retraining: 3500 }, requires: ['retraining_corps'],
+  },
+  {
+    id: 'hospital_build', name: 'Hospitals and care homes', category: 'Needs', delay: 104, pilot: false,
+    blurb: 'Build the places an older nation needs, and staff them with people and machines.',
+    position: [200, 100, 500], set: { healthBuild: 200 },
+  },
+  {
+    id: 'transit_build', name: 'Rails and routes', category: 'Needs', delay: 104, pilot: false,
+    blurb: 'New lines and driverless shuttles to every town that lost its bus.',
+    position: [200, 300, 300], set: { transitBuild: 200 },
+  },
+  {
+    id: 'grid_build', name: 'Clean grid', category: 'Needs', delay: 104, pilot: false,
+    blurb: 'Public investment in clean power, so energy gets cheaper faster.',
+    position: [200, 300, 200], set: { gridBuild: 15 },
+  },
+  {
+    id: 'rural_revival', name: 'Rural revival', category: 'Needs', delay: 26, pilot: false,
+    blurb: 'Weekly support for everyone in the farm belt and the old mining country.',
+    position: [100, -300, 400], set: { ruralAid: 60 },
+  },
+  {
+    id: 'robot_registry', name: 'Machine registry', category: 'Machines', delay: 26, pilot: false,
+    blurb: 'Every system that makes decisions about people is registered and can be inspected.',
+    position: [0, -200, 100], set: {}, add: { oversight: 150 },
+  },
+  {
+    id: 'safety_testing', name: 'Safety testing', category: 'Machines', delay: 26, pilot: false,
+    blurb: 'New systems are tested before they are released, as medicines are.',
+    position: [100, -400, 100], set: { pace: 850 }, add: { oversight: 100 }, replaces: ['innovation_push', 'moratorium'],
+  },
+  {
+    id: 'citizens_assemblies', name: "Citizens' assemblies", category: 'Democracy', delay: 26, pilot: false,
+    blurb: 'Randomly chosen citizens deliberate on the hardest questions; parliament must answer them.',
+    position: [300, 0, 200], set: {}, add: { voice: 250 },
+  },
+  {
+    id: 'public_broadcaster', name: 'Public broadcaster', category: 'Democracy', delay: 26, pilot: false,
+    blurb: 'News that answers to the public, not to the owners of the platforms.',
+    position: [300, -100, 200], set: {}, add: { voice: 150 },
+  },
+  {
+    id: 'lobbying_ban', name: 'Lobbying ban', category: 'Democracy', delay: 13, pilot: false,
+    blurb: 'No more private dinners for platform owners with ministers.',
+    position: [500, -100, 200], set: {}, add: { voice: 100 },
+  },
+  {
+    id: 'open_government', name: 'Open government', category: 'Democracy', delay: 26, pilot: false,
+    blurb: 'Every decision, and every model behind it, published for anyone to check.',
+    position: [200, 0, 100], set: {}, add: { voice: 100, oversight: 100 },
+  },
+  {
+    id: 'silverbay_compact', name: 'Silverbay housing compact', category: 'Regions', delay: 52, pilot: false, region: 'silverbay',
+    blurb: 'Silverbay builds homes at speed and taxes the land its towers stand on.',
+    position: [300, 300, 400], set: {}, add: { housingBuild: 40, landTax: 300 },
+  },
+  {
+    id: 'harrow_land_trust', name: 'Harrow land trust', category: 'Regions', delay: 26, pilot: false, region: 'harrow',
+    blurb: 'A trust buys failing farms for the towns around them, and shares out what the machines grow.',
+    position: [400, 100, 300], set: {}, add: { ruralAid: 80 },
+  },
+  {
+    id: 'ironvale_renewal', name: 'Ironvale renewal zone', category: 'Regions', delay: 26, pilot: false, region: 'ironvale',
+    blurb: 'The old works become colleges, studios and workshops, with a stipend for anyone who joins.',
+    position: [300, 0, 400], set: {}, add: { purpose: 400, retraining: 1500 },
+  },
+  {
+    id: 'calloway_freight', name: 'Calloway freight dividend', category: 'Regions', delay: 26, pilot: false, region: 'calloway',
+    blurb: 'Every driverless lorry through the port pays a toll, shared among the people of Port Calloway.',
+    position: [400, 300, 400], set: {}, add: { ubi: 60 },
+  },
+  {
+    id: 'corvel_conversion', name: 'Corvel civic conversion', category: 'Regions', delay: 26, pilot: false, region: 'corvel',
+    blurb: 'Clerks whose work is automated move to paid public work in the capital.',
+    position: [300, 0, 400], set: {}, add: { jobGuarantee: 500 },
+  },
+  {
+    id: 'slate_heritage', name: 'Slate Hollow heritage fund', category: 'Regions', delay: 26, pilot: false, region: 'slate',
+    blurb: 'Money and purpose for the forgotten valleys: museums, trails, crafts and the people who keep them.',
+    position: [200, -200, 400], set: {}, add: { purpose: 500, ruralAid: 40 },
+  },
+  {
+    id: 'sunmeadow_villages', name: 'Sunmeadow care villages', category: 'Regions', delay: 52, pilot: false, region: 'sunmeadow',
+    blurb: 'The dead malls become villages where the old are cared for and the young are paid to help.',
+    position: [200, 100, 500], set: {}, add: { healthBuild: 300 },
   },
 ];
 

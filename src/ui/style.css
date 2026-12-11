@@ -612,3 +612,80 @@ aside h3 {
 .ending-trends .trend {
   margin-bottom: 4px;
 }
+
+[data-testid='saves'] {
+  margin-left: auto;
+}
+
+[data-testid='saves'] + .autopilot {
+  margin-left: 0;
+}
+
+.slot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.slot-info {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.save-text {
+  width: 100%;
+  background: var(--bg);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: 11px ui-monospace, monospace;
+  resize: vertical;
+}
+
+.end-tabs {
+  grid-template-columns: repeat(5, 1fr);
+  margin-bottom: 12px;
+}
+
+.fate {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.fate p {
+  margin: 4px 0;
+}
+
+.fate.thriving .badge {
+  color: #b5d99c;
+}
+
+.fate.broken .badge {
+  color: #e8a39a;
+}
+
+.plain {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.chronicle {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.chronicle > li {
+  margin-bottom: 8px;
+}
+
+.law-sets {
+  font-size: 11px;
+  color: #9fc3ea;
+  margin-bottom: 4px;
+}

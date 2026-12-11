@@ -11,10 +11,13 @@ import { MAJORITY } from '../sim/politics';
 import { REGIONS } from '../sim/regions';
 import { nationTotals } from '../sim/stats';
 import type { World } from '../sim/world';
-import { trendsBlock } from './charts';
-import { escapeHtml, fmtPct } from './format';
+import { chronicle, movementRecord, regionFates } from '../sim/epilogue';
+import { regionTrends, sparkline, trendsBlock } from './charts';
+import { escapeHtml, fmtIndex, fmtPct } from './format';
+import { lawEffects } from './levers';
+import { PARTY_COLOURS } from './politicsView';
 
-const CATEGORIES: readonly LawCategory[] = ['Money', 'Work', 'Needs', 'Machines', 'Democracy'];
+const CATEGORIES: readonly LawCategory[] = ['Money', 'Work', 'Needs', 'Machines', 'Democracy', 'Regions'];
 
 // How many seats would back a bill from the player today.
 export function likelyVotes(world: World, def: LawDef): number {
@@ -67,6 +70,7 @@ function lawRow(world: World, def: LawDef, region: number): string {
   return `<li class="law" data-testid="law-${def.id}">
     <div class="law-head"><span title="${escapeHtml(def.blurb)}">${escapeHtml(def.name)}${def.pilot ? ' <small title="Can be piloted in one region">◐</small>' : ''}</span>${status(world, def)}</div>
     <div class="law-blurb">${escapeHtml(def.blurb)}</div>
+    <div class="law-sets" data-testid="sets-${def.id}">${escapeHtml(lawEffects(def))}</div>
     <div class="law-acts">${buttons.join('')}</div>
     ${f && !passed ? forecastLine(f) : ''}
   </li>`;
@@ -112,23 +116,94 @@ function stat(label: string, value: string): string {
   return `<div class="stat"><b>${value}</b><span>${label}</span></div>`;
 }
 
-export function endingScreen(world: World, v: Verdict): string {
+export const END_TABS = ['story', 'regions', 'movement', 'chronicle', 'charts'] as const;
+export type EndTab = (typeof END_TABS)[number];
+const END_TAB_NAMES: Record<EndTab, string> = {
+  story: 'Story',
+  regions: 'Regions',
+  movement: 'New Dawn',
+  chronicle: 'Chronicle',
+  charts: 'Charts',
+};
+
+function storyPage(world: World, v: Verdict): string {
   const e = endingById(v.ending);
   const t = nationTotals(world);
-  const year = Math.floor(v.tick / WEEKS_PER_YEAR) + 1;
   const story = [...(v.early ? [EARLY_TEXT[v.early]] : []), ...e.story].map((s) => `<p>${escapeHtml(s)}</p>`).join('');
-  return `<div class="modal-card ending ${e.tone}" data-testid="ending-card">
-    <div class="kind">${v.early ? `The generation ends early, in year ${year}` : 'The generation ends'}</div>
-    <h2 data-testid="ending-title">${escapeHtml(e.title)}</h2>
-    ${story}
+  return `${story}
     <div class="stats">
       ${stat('Mood', `${Math.round(t.mood / 10)}`)}
       ${stat('Trust', `${Math.round(t.trust / 10)}`)}
       ${stat('Jobless', fmtPct(t.unemployment))}
       ${stat('New Dawn seats', `${world.politics.seats[PLAYER]}`)}
       ${stat('Laws in force', `${world.legislation.laws.length}`)}
+    </div>`;
+}
+
+function regionsPage(world: World): string {
+  return regionFates(world)
+    .map(
+      (f) => `<div class="fate ${f.fortune}" data-testid="fate-${REGIONS[f.region].id}">
+        <div class="law-head"><b>${escapeHtml(REGIONS[f.region].name)}</b><span class="badge">${f.fortune}</span></div>
+        <p>${escapeHtml(f.text)}</p>
+        <div class="slot-info">Mood ${Math.round(f.totals.mood / 10)} · trust ${Math.round(f.totals.trust / 10)} · jobless ${fmtPct(f.totals.unemployment)} · rents ${fmtIndex(f.rents)} · governed by ${escapeHtml(PARTIES[world.politics.regionGov[f.region]].name)}</div>
+      </div>`,
+    )
+    .join('');
+}
+
+function movementPage(world: World): string {
+  const m = movementRecord(world);
+  const leaders = m.leaders.map((l) => `<li>${escapeHtml(l.name)} <small>years ${l.from}-${l.to}</small></li>`).join('');
+  const laws = m.lawsPassed.length ? m.lawsPassed.map((l) => `<li>${escapeHtml(l)}</li>`).join('') : '<li>None</li>';
+  return `<div class="stats">
+      ${stat('Years in government', `${m.yearsInGovernment}`)}
+      ${stat('Most seats', `${m.bestSeats}`)}
+      ${stat('Seats at the end', `${m.finalSeats}`)}
+      ${stat('Bills defeated', `${m.lawsDefeated}`)}
+      ${stat('Pilots that worked', `${m.pilotSuccesses} of ${m.pilots}`)}
     </div>
-    <div class="ending-trends">${trendsBlock(world.history)}</div>
+    <h3>Leaders</h3><ul class="plain" data-testid="dawn-leaders">${leaders}</ul>
+    <h3>Laws New Dawn passed</h3><ul class="plain" data-testid="dawn-laws">${laws}</ul>
+    <h3>New Dawn in the polls</h3>${sparkline(world.history, { id: 'support-end', name: '', colour: PARTY_COLOURS[PLAYER], lo: 0, hi: 500, value: (s) => s.support, format: fmtPct })}`;
+}
+
+function chroniclePage(world: World): string {
+  const years = chronicle(world)
+    .map(
+      (y) =>
+        `<li><b>Year ${y.year}</b><ul class="news">${y.items.map((n) => `<li class="${n.tone}">${escapeHtml(n.text)}</li>`).join('')}</ul></li>`,
+    )
+    .join('');
+  return `<ul class="chronicle" data-testid="chronicle">${years || '<li>Nothing happened.</li>'}</ul>`;
+}
+
+function chartsPage(world: World): string {
+  return `<h3>The nation</h3><div class="ending-trends">${trendsBlock(world.history)}</div>
+    <h3>Mood by region</h3><div class="ending-trends" data-testid="region-trends">${regionTrends(world.history)}</div>`;
+}
+
+export function endingScreen(world: World, v: Verdict, tab: EndTab = 'story'): string {
+  const e = endingById(v.ending);
+  const year = Math.floor(v.tick / WEEKS_PER_YEAR) + 1;
+  const tabs = END_TABS.map(
+    (t) => `<button data-endtab="${t}" data-testid="end-${t}" class="${t === tab ? 'active' : ''}">${END_TAB_NAMES[t]}</button>`,
+  ).join('');
+  const page =
+    tab === 'regions'
+      ? regionsPage(world)
+      : tab === 'movement'
+        ? movementPage(world)
+        : tab === 'chronicle'
+          ? chroniclePage(world)
+          : tab === 'charts'
+            ? chartsPage(world)
+            : storyPage(world, v);
+  return `<div class="modal-card ending ${e.tone}" data-testid="ending-card">
+    <div class="kind">${v.early ? `The generation ends early, in year ${year}` : `The generation ends, seed ${world.seed}`}</div>
+    <h2 data-testid="ending-title">${escapeHtml(e.title)}</h2>
+    <nav class="tabs end-tabs">${tabs}</nav>
+    <div data-testid="end-page">${page}</div>
     <div class="acts"><button class="act" data-testid="new-generation" data-new="1">A new generation</button></div>
   </div>`;
 }

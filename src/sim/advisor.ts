@@ -49,7 +49,7 @@ export function startAdvisor(): AdvisorState {
 }
 
 function quietCopy(world: World): World {
-  const copy = structuredClone({ ...world, history: [], news: [] }) as World;
+  const copy = structuredClone({ ...world, history: [], news: [], journal: [] }) as World;
   copy.events.pending = null;
   return copy;
 }

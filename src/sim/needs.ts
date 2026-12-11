@@ -151,14 +151,22 @@ function grow(value: number, perMilleYear: number): number {
   return value + Math.trunc((value * perMilleYear) / 1000 / (WEEKS_PER_YEAR / NEED_WEEKS));
 }
 
-// The price a need is heading for, per mille, before it eases there.
-function priceTarget(region: RegionState, needs: NeedsState, n: number, years: number): number {
+// Extra supply from public building programmes, per mille.
+function built(policy: Policy, n: number): number {
+  if (n === HEALTH) return Math.floor(policy.healthBuild / 2);
+  if (n === TRANSIT) return Math.floor(policy.transitBuild / 2);
+  return 0;
+}
+
+// The price a need is heading for, per mille, before it eases there. grid is the extra yearly fall
+// in energy prices from public investment in clean power.
+function priceTarget(region: RegionState, needs: NeedsState, n: number, years: number, grid: number): number {
   const scarcity = Math.floor((1000 * 1000) / Math.max(300, needs.capacity[n]));
   const adopted = adoptionOf(region, n);
   if (n === FOOD) return Math.floor(((1000 - Math.floor((adopted * 450) / 1000)) * scarcity) / 1000);
   if (n === HOUSING) return clamp(scarcity, 500, 3000);
   if (n === HEALTH) return Math.floor(((1000 + HEALTH_DRIFT * years - Math.floor((adopted * 350) / 1000)) * scarcity) / 1000);
-  if (n === ENERGY) return Math.max(ENERGY_FLOOR, 1000 - ENERGY_FALL * years);
+  if (n === ENERGY) return Math.max(ENERGY_FLOOR, 1000 - (ENERGY_FALL + grid) * years);
   if (n === TRANSIT) return 1000 - Math.floor((adopted * 500) / 1000);
   return 1000;
 }
@@ -173,13 +181,14 @@ export function updateNeeds(region: RegionState, def: RegionDef, ctx: NeedsConte
   if (ctx.tick > 0) {
     const built = needWork(region, HOUSING, ctx.machine);
     needs.housingStock = grow(needs.housingStock, Math.floor((BUILD_RATE * built) / needs.work0[HOUSING]) + ctx.policy.housingBuild);
-    needs.housingDemand = grow(needs.housingDemand, HOUSEHOLD_GROWTH + def.housingPressure);
+    // A land tax takes the profit out of holding homes empty, cooling demand.
+    needs.housingDemand = grow(needs.housingDemand, HOUSEHOLD_GROWTH + def.housingPressure - Math.floor(ctx.policy.landTax / 20));
   }
   for (let n = 0; n < NEED_COUNT; n++) {
     if (n === HOUSING) needs.capacity[n] = clamp(Math.floor((needs.housingStock * 1000) / needs.housingDemand), 0, 1500);
-    else if (n === FOOD || n === HEALTH || n === TRANSIT) needs.capacity[n] = supplyRatio(region, needs, n);
+    else if (n === FOOD || n === HEALTH || n === TRANSIT) needs.capacity[n] = Math.min(1500, supplyRatio(region, needs, n) + built(ctx.policy, n));
     else needs.capacity[n] = 1000;
-    needs.price[n] = approachPrice(needs.price[n], priceTarget(region, needs, n, years));
+    needs.price[n] = approachPrice(needs.price[n], priceTarget(region, needs, n, years, ctx.policy.gridBuild));
   }
   needs.safety = 1000 - crime(ctx.jobless, ctx.trust, ctx.policy.policing);
   priceNeeds(region, def, ctx.policy, ctx.priceLevel);

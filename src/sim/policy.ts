@@ -38,6 +38,21 @@ export interface Policy {
   oversight: number;
   // What the government is judged on: 0 = output, 1 = wellbeing.
   measure: number;
+  // A yearly tax on owners' wealth, and a land tax that cools housing speculation, per mille.
+  wealthTax: number;
+  landTax: number;
+  // Share of the jobless offered paid public work at the minimum wage, per mille.
+  jobGuarantee: number;
+  // Workers' say in their firms, which lifts wages, per mille.
+  codetermination: number;
+  // How much ordinary people are heard between elections (assemblies, a public broadcaster), per mille.
+  voice: number;
+  // Public building beyond the normal course: hospital and care places, transit, clean power.
+  healthBuild: number;
+  transitBuild: number;
+  gridBuild: number;
+  // Weekly aid per person in the farm belt and the old mining country.
+  ruralAid: number;
 }
 
 export function startingPolicy(): Policy {
@@ -64,6 +79,15 @@ export function startingPolicy(): Policy {
     purpose: 0,
     oversight: 200,
     measure: 0,
+    wealthTax: 0,
+    landTax: 0,
+    jobGuarantee: 0,
+    codetermination: 0,
+    voice: 0,
+    healthBuild: 0,
+    transitBuild: 0,
+    gridBuild: 0,
+    ruralAid: 0,
   };
 }
 
@@ -90,4 +114,13 @@ export const POLICY_KEYS: readonly (keyof Policy)[] = [
   'purpose',
   'oversight',
   'measure',
+  'wealthTax',
+  'landTax',
+  'jobGuarantee',
+  'codetermination',
+  'voice',
+  'healthBuild',
+  'transitBuild',
+  'gridBuild',
+  'ruralAid',
 ];

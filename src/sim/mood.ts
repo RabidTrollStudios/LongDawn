@@ -24,6 +24,12 @@ export interface Living {
   // Paid hours against a full week, and how much purpose programmes ease joblessness, per mille.
   workweek: number;
   purpose: number;
+  // Share of the jobless in guaranteed public work, per mille, and the wage it pays.
+  guarantee: number;
+  minWage: number;
+  // How much people are heard, per mille; and weekly aid paid where the region qualifies.
+  voice: number;
+  aid: number;
 }
 
 // Shorter weeks give people time back: the most it adds to a worker's mood, at no work at all.
@@ -37,12 +43,16 @@ export function incomeMood(income: number, cost: number): number {
 
 export function takeHome(wage: number, l: Living): number {
   const paid = Math.floor((wage * l.workweek) / 1000);
-  return paid - Math.floor((paid * l.incomeTax) / 1000) + l.dividend;
+  return paid - Math.floor((paid * l.incomeTax) / 1000) + l.dividend + l.aid;
 }
 
+// The jobless: some on benefit, eased by purpose programmes; some in guaranteed public work at the minimum wage.
 export function joblessMood(cost: number, l: Living): number {
   const hurt = Math.floor((JOBLESS_PENALTY * (1000 - l.purpose)) / 1000);
-  return Math.max(0, incomeMood(l.benefit + l.dividend, cost) - hurt);
+  const idle = Math.max(0, incomeMood(l.benefit + l.dividend + l.aid, cost) - hurt);
+  if (l.guarantee <= 0) return idle;
+  const working = incomeMood(takeHome(l.minWage, { ...l, workweek: 1000 }) + l.aid, cost);
+  return Math.floor((idle * (1000 - l.guarantee) + working * l.guarantee) / 1000);
 }
 
 // adoption is the share of the cohort's sector already automated in its region, per mille;
@@ -54,8 +64,9 @@ export function cohortTarget(c: Cohort, cost: number, l: Living, adoption = 0, s
   return Math.max(0, Math.floor((c.employed * working + (c.people - c.employed) * joblessMood(cost, l)) / c.people) - short);
 }
 
+// Being heard between elections holds trust up, by up to an eighth of the voice lever.
 export function trustTarget(mood: number, l: Living): number {
-  return Math.max(0, mood - Math.floor(Math.max(0, l.ownerShare - FAIR_SHARE) / 2));
+  return clamp(mood - Math.floor(Math.max(0, l.ownerShare - FAIR_SHARE) / 2) + Math.floor(l.voice / 8), 0, 1000);
 }
 
 // Moves value a share of the way to target, always at least one step, never past it.
@@ -67,16 +78,17 @@ export function approach(value: number, target: number, pace: number): number {
 }
 
 function retiredTarget(cost: number, l: Living, short: number): number {
-  return Math.max(0, incomeMood(l.pension + l.dividend, cost) - short);
+  return Math.max(0, incomeMood(l.pension + l.dividend + l.aid, cost) - short);
 }
 
 // Share of a decent life people's incomes cover, averaged over every adult, per mille.
 export function affordability(region: RegionState, l: Living): number {
   const cost = region.needs.cost;
   const cover = (income: number) => Math.min(1000, Math.floor((income * 1000) / cost));
-  let sum = region.retired * cover(l.pension + l.dividend);
+  let sum = region.retired * cover(l.pension + l.dividend + l.aid);
   let people = region.retired;
-  const jobless = cover(l.benefit + l.dividend);
+  const idle = cover(l.benefit + l.dividend + l.aid);
+  const jobless = Math.floor((idle * (1000 - l.guarantee) + cover(takeHome(l.minWage, l)) * l.guarantee) / 1000);
   for (const c of region.cohorts) {
     sum += c.employed * cover(takeHome(c.wage, l)) + (c.people - c.employed) * jobless;
     people += c.people;
