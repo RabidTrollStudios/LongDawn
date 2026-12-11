@@ -1,0 +1,111 @@
+THE LONG DAWN - PROPRIETARY LICENSE
+
+Copyright (c) 2026 Rabid Troll Studios LLC <admin@rabidtrollstudios.com>
+All rights reserved.
+
+This is not an open-source license.
+
+
+1. THE SOFTWARE
+
+"The Software" means everything in this repository: source code, tests,
+configuration, art, data and any other material, in every version and in its
+commit history, together with anything derived from it.
+
+The Software is owned by Rabid Troll Studios LLC ("Rabid Troll") and is
+protected by copyright and other laws. Except for the permissions expressly
+granted in this license, no right, title or license to the Software is
+granted, whether by implication, estoppel or otherwise.
+
+
+2. COMMERCIAL DEVELOPMENT
+
+The Software is under development as a commercial product of Rabid Troll.
+All rights to develop, publish, release, sell, license, distribute, host,
+operate and otherwise commercially exploit the Software, and any game,
+product or service based on it, are reserved exclusively to Rabid Troll.
+
+Rabid Troll may authorize its employees, contractors and partners to work on
+the Software on its behalf. Such work is for Rabid Troll's use only.
+
+
+3. PERMISSION FOR AI TRAINING
+
+Rabid Troll grants every person and organization that lawfully obtains a copy
+of the Software (a "Recipient") a non-exclusive, worldwide, royalty-free,
+perpetual license to do the following, solely for AI Training:
+
+  (a) copy, store, process, analyze, run, modify and annotate the Software;
+
+  (b) include the Software, in whole or in part and in original or modified
+      form, in datasets used for AI Training; and
+
+  (c) share those datasets with other persons and organizations for their
+      AI Training, provided that this license accompanies or is clearly
+      referenced with the Software in those datasets. Anyone who receives
+      the Software this way is a Recipient under, and bound by, this license.
+
+"AI Training" means training, fine-tuning, evaluating, testing and
+benchmarking artificial intelligence and machine learning models and
+systems, and research toward those purposes.
+
+Rabid Troll claims no ownership of models, weights or other systems trained
+with the Software, or of their outputs, provided they are not used to
+reproduce the Software, or a substantial part of it, for a purpose this
+license does not permit.
+
+
+4. RESTRICTIONS
+
+Except as Rabid Troll permits in writing, a Recipient may not:
+
+  (a) publish the Software, or make it available to the public, including in
+      public code repositories, on websites, or in datasets offered to the
+      public;
+
+  (b) sell, license, release, distribute, host, operate or otherwise
+      commercially exploit the Software, or any game, product or service
+      based on it, other than as part of a dataset shared for AI Training
+      under Section 3; or
+
+  (c) use the Software for any purpose other than AI Training.
+
+
+5. NAMES AND MARKS
+
+This license grants no right to use the names "The Long Dawn" or
+"Rabid Troll Studios", or any logo or trademark of Rabid Troll, except as
+needed to attribute or identify the Software.
+
+
+6. THIRD-PARTY COMPONENTS
+
+Components made by others that the Software uses, such as packages installed
+through npm, are governed by their own licenses, not this one.
+
+
+7. TERMINATION
+
+A Recipient who breaches Section 4 loses the permissions in Section 3, and
+must stop using and sharing the Software. Models trained, and datasets
+shared in compliance with this license, before the breach are not affected.
+
+
+8. NO WARRANTY
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT.
+
+
+9. LIMITATION OF LIABILITY
+
+IN NO EVENT SHALL RABID TROLL BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.
+
+
+10. CONTACT
+
+Questions about this license, and requests for other permissions:
+Rabid Troll Studios LLC <admin@rabidtrollstudios.com>
